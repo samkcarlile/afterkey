@@ -4,6 +4,7 @@ struct Panel: View {
     let preferences: PanelPreferences
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hasMoreBelow = false
     let queue: JobQueue
     let audition: Audition
     let delivery: Delivery
@@ -11,9 +12,13 @@ struct Panel: View {
     let workbench: (Recent?) -> Void
     let diagnostics: () -> Void
 
+    // The popover material can stay dark when Light overrides the system.
+    private var surface: Color {
+        scheme == .dark ? Color(red: 0.09, green: 0.095, blue: 0.105) : Color(white: 0.97)
+    }
+
     var body: some View {
-        let dark = scheme == .dark
-        let accent = Color(nsColor: preferences.accent.color(dark: dark))
+        let accent = Color(nsColor: preferences.accent.color(dark: scheme == .dark))
         ZStack {
             library
                 .opacity(preferences.showingSettings ? 0 : 1)
@@ -26,8 +31,7 @@ struct Panel: View {
             }
         }
         .frame(width: 368, height: 532)
-        // The popover material can stay dark when Light overrides the system.
-        .background(dark ? Color(red: 0.09, green: 0.095, blue: 0.105) : Color(white: 0.97))
+        .background(surface)
         .accentColor(accent)
         .tint(accent)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: preferences.showingSettings)
@@ -128,6 +132,21 @@ struct Panel: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    // Ignore the trailing spacing and divider once the last row is visible.
+                    geometry.contentSize.height > geometry.visibleRect.maxY + 13
+                } action: { _, more in
+                    hasMoreBelow = more
+                }
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [surface.opacity(0), surface.opacity(0.9)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 22)
+                        .opacity(hasMoreBelow ? 1 : 0)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hasMoreBelow)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 .onChange(of: delivery.selection) {
                     if let id = delivery.selection { reader.scrollTo(id) }
                 }
@@ -139,8 +158,10 @@ struct Panel: View {
                     Label("Open Workbench", systemImage: "arrow.up.right")
                 }.buttonStyle(.link)
             }.font(.caption).foregroundStyle(.secondary)
+                .padding(.top, -6)
         }
-        .padding(18)
+        .padding([.horizontal, .top], 18)
+        .padding(.bottom, 9)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.17), value: pending.map(\.id))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.17), value: recent.map(\.id))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.17), value: audition.take)

@@ -16,6 +16,7 @@ final class StatusItem: NSObject {
         super.init()
         button.target = self
         button.action = #selector(toggle)
+        button.sendAction(on: .leftMouseDown)
         button.setAccessibilityLabel("Keyframe")
         // The status window stays alive when the popover is closed. A drop
         // here forwards URLs without activating the app or opening a window.
@@ -23,7 +24,7 @@ final class StatusItem: NSObject {
         setAccent(.systemGreen)
         target.autoresizingMask = [.width, .height]
         target.onDrop = onDrop
-        target.onClick = onClick
+        target.clickButton = button
         button.addSubview(target)
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(motionChanged(_:)),
@@ -116,6 +117,7 @@ struct FileDropTarget: NSViewRepresentable {
 final class AudioDropView: NSView {
     var onDrop: (([URL]) -> Void)?
     var onClick: (() -> Void)?
+    weak var clickButton: NSButton?
     var accent = NSColor.controlAccentColor { didSet { needsDisplay = true } }
     var showsCompletion = false { didSet { needsDisplay = true } }
     private var highlighted = false { didSet { needsDisplay = true } }
@@ -128,8 +130,15 @@ final class AudioDropView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { highlighted = true }
+    // Keep the overlay in AppKit's hit testing for file drags. Let the native
+    // status button track clicks, including the screen edge outside our bounds.
+    override func mouseDown(with event: NSEvent) {
+        if let clickButton { clickButton.mouseDown(with: event); return }
+        highlighted = true
+    }
+
     override func mouseUp(with event: NSEvent) {
+        if let clickButton { clickButton.mouseUp(with: event); return }
         highlighted = false
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
     }

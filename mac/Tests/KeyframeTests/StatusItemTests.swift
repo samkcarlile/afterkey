@@ -43,3 +43,35 @@ func completionDotUsesTheCurrentAccentAndClears() throws {
     view.showsCompletion = false
     #expect(try sample().alphaComponent == 0)
 }
+
+@MainActor @Test
+func menuDropOverlayForwardsEdgeClicksAndStillAcceptsFiles() throws {
+    final class Button: NSButton {
+        var events: [NSEvent.EventType] = []
+        override func mouseDown(with event: NSEvent) { events.append(event.type) }
+        override func mouseUp(with event: NSEvent) { events.append(event.type) }
+    }
+    let button = Button(frame: NSRect(x: 0, y: 0, width: 32, height: 22))
+    let overlay = AudioDropView(frame: button.bounds)
+    button.addSubview(overlay)
+    overlay.clickButton = button
+    var panelClicks = 0
+    overlay.onClick = { panelClicks += 1 }
+    func click(at y: CGFloat) throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: 16, y: y), modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            if type == .leftMouseDown { overlay.mouseDown(with: event) }
+            else { overlay.mouseUp(with: event) }
+        }
+    }
+    try click(at: button.bounds.maxY)
+    try click(at: button.bounds.midY)
+    #expect(button.events == [.leftMouseDown, .leftMouseUp, .leftMouseDown, .leftMouseUp])
+    #expect(panelClicks == 0)
+    #expect(overlay.registeredDraggedTypes.contains(.fileURL))
+    overlay.clickButton = nil
+    try click(at: button.bounds.midY)
+    #expect(panelClicks == 1)
+}

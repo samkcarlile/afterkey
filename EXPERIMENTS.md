@@ -200,3 +200,19 @@ The original offscreen preview added a window background that masked the
 transparent Light panel. Replaced the clear fill with opaque off-white.
 A new offscreen test samples Light over black and Dark over white.
 All 43 Swift checks passed. Verified the installed release signature and relaunch.
+
+### Keyframe · Menu bar edge clicks
+
+Sent synthetic AppKit mouse events directly to a temporary status window.
+The button ended 7.5 points below the top edge. At offsets of 0, 0.5, 1
+and 10 points from the top, the previous overlay triggered 0, 0, 0 and 1
+actions respectively. Forwarding clicks to the native button on mouse-down
+triggered one action at every offset. All 44 Swift checks passed, including
+overlay event forwarding, file URL registration and the panel click path.
+
+### Keyframe · Popover footer
+
+Verified the compact footer and bottom fade in a native window with ten
+synthetic rows in Light and Dark. Scrolling to the last row leaves its
+trailing divider below the viewport, so the fade ignores that spacing.
+The list gained 15 points of height without resizing the popover.
