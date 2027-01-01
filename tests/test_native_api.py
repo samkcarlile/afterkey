@@ -153,3 +153,26 @@ def test_recents_repairs_missing_midi_once_per_deletion(library, monkeypatch):
         assert row["results"]["kasper"]["note_count"] == 1
         assert path.read_bytes() == original
         assert len(writes) == count
+
+
+def test_local_playback_requires_current_audio(library):
+    client, clip = library
+    selected = save_version(clip, 1)
+    key = selected["id"]
+    root = store.DATA / "clips" / clip["id"]
+    folder = root / "results" / key
+    url = f"/api/clips/{clip['id']}/results/{key}"
+
+    def local():
+        return client.get(url, headers={"X-Keyframe-Playback": "local"})
+
+    assert local().status_code == 404
+    store.save(folder / "result.json", selected | {"renderer": results._renderer()})
+    sf.write(folder / "piano.wav", np.zeros(SR), SR)
+    assert local().json() == selected | {"audio_store": "legacy"}
+    render = results.render_path(clip, key, writing=True)
+    (folder / "piano.wav").replace(render)
+    assert local().json() == selected | {"audio_store": "collection"}
+    sf.write(render, np.zeros(30), SR)
+    assert local().status_code == 404
+    assert client.get(url).json() == selected

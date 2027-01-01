@@ -147,11 +147,11 @@ final class JobQueue {
     func enqueue(_ urls: [URL], recordings: [ClipboardAudio]) {
         guard !finishing else { return }
         pasteError = nil
-        for url in urls where !items.contains(where: { $0.url == url && $0.failure == nil }) {
-            // Dropping a corrected file replaces its stale failure.
-            items.removeAll { $0.url == url && $0.failure != nil }
-            items.append(QueueItem(name: url.lastPathComponent, work: .file(url)))
-        }
+        var active = Set(items.compactMap { $0.failure == nil ? $0.url : nil })
+        let additions = urls.filter { active.insert($0).inserted }
+        let replacements = Set(additions)
+        items.removeAll { $0.failure != nil && $0.url.map(replacements.contains) == true }
+        items.append(contentsOf: additions.map { QueueItem(name: $0.lastPathComponent, work: .file($0)) })
         for recording in recordings {
             items.append(QueueItem(name: recording.name, work: .clipboard(recording)))
         }
@@ -181,11 +181,37 @@ final class JobQueue {
         schedule()
     }
 
+    private var inFlight: Set<UUID> = []
+
     private func updatePositions() {
         let pending = items.filter { $0.failure == nil }
-        for (index, item) in pending.enumerated() where index > 0 {
+        for (index, item) in pending.enumerated() where index > 0 && !inFlight.contains(item.id) {
             item.stage = index == 1 ? "Queued · next" : "Queued · \(index + 1)"
         }
+    }
+
+    // Don't hold a short take behind a large upload. File size is a cheap
+    // preflight only. The server applies the decoded duration limit.
+    private nonisolated static func smallFile(_ url: URL) async -> Bool {
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return false }
+        return size <= 2 * 1024 * 1024
+    }
+
+    private func nextGroup() async -> [QueueItem] {
+        let limit = service is any BatchRecordingService ? 3 : 1
+        let candidates = Array(items.lazy.filter { $0.failure == nil }.prefix(limit))
+        guard candidates.count > 1 else { return candidates }
+        for (index, item) in candidates.enumerated() {
+            let small: Bool
+            switch item.work {
+            case .file(let url): small = await Self.smallFile(url)
+            case .clipboard(let audio): small = audio.byteCount <= 2 * 1024 * 1024
+            case .imported: small = true
+            case .submitted: small = false // Resume polling before further uploads.
+            }
+            if !small { return Array(candidates.prefix(max(1, index))) }
+        }
+        return candidates
     }
 
     private func schedule() {
@@ -193,25 +219,82 @@ final class JobQueue {
         guard !busy, items.contains(where: { $0.failure == nil }) else { return }
         busy = true
         drain = Task {
-            while !Task.isCancelled, let item = items.first(where: { $0.failure == nil }) {
-                do {
-                    try await process(item)
-                    if let clip = item.clipID { try await pending?.finish(clip) }
-                    items.removeAll { $0.id == item.id }
-                } catch {
-                    if Task.isCancelled { break }
-                    item.failure = error.localizedDescription
-                    item.stage = "Failed"
-                }
+            while !Task.isCancelled {
+                // Snapshot only work already waiting. Never hold a single drop for a timer.
+                let group = await nextGroup()
+                guard !group.isEmpty else { break }
+                inFlight = Set(group.map(\.id))
+                await process(group)
+                inFlight.removeAll()
                 updatePositions()
-                if !visible { unread = true }
-                await reload()
             }
             busy = false
         }
     }
 
-    private func process(_ item: QueueItem) async throws {
+    private func process(_ group: [QueueItem]) async {
+        var waiting: [QueueItem] = []
+        var clips: Set<String> = []
+        for item in group {
+            if Task.isCancelled { return }
+            do {
+                let clip = try await prepare(item)
+                // A renamed byte copy shares the same publication and marker.
+                if clips.insert(clip).inserted {
+                    waiting.append(item)
+                } else {
+                    items.removeAll { $0 === item }
+                }
+            } catch {
+                if Task.isCancelled { return }
+                fail(item, error)
+            }
+        }
+        let fresh = waiting.filter { if case .imported = $0.work { true } else { false } }
+        let ids = fresh.compactMap(\.clipID)
+        // Older services or a rejected member fall back to independent submits.
+        if ids.count > 1, let batch = service as? any BatchRecordingService,
+           !Task.isCancelled, let tickets = try? await batch.submitBatch(ids), tickets.count == ids.count {
+            for (item, ticket) in zip(fresh, tickets) {
+                if let id = item.clipID { item.work = .submitted(clip: id, ticket: ticket) }
+            }
+        }
+        var replaced: Set<UUID> = []
+        var changed = waiting.count < group.count
+        repeat {
+            var running: [QueueItem] = []
+            for item in waiting {
+                if Task.isCancelled { return }
+                do {
+                    if try await poll(item, replaced: &replaced) {
+                        if let clip = item.clipID { try await pending?.finish(clip) }
+                        items.removeAll { $0 === item }
+                    } else {
+                        running.append(item)
+                    }
+                } catch {
+                    if Task.isCancelled { return }
+                    fail(item, error)
+                }
+            }
+            // Publish hits promptly, with one refresh per completion wave.
+            if changed || running.count < waiting.count {
+                updatePositions()
+                if !visible { unread = true }
+                await reload()
+                changed = false
+            }
+            waiting = running
+            if !waiting.isEmpty { try? await Task.sleep(for: .milliseconds(400)) }
+        } while !waiting.isEmpty && !Task.isCancelled
+    }
+
+    private func fail(_ item: QueueItem, _ error: Error) {
+        item.failure = error.localizedDescription
+        item.stage = "Failed"
+    }
+
+    private func prepare(_ item: QueueItem) async throws -> String {
         switch item.work {
         case .file(let url):
             item.stage = "Importing"
@@ -229,7 +312,11 @@ final class JobQueue {
         // Persist clip identity only. Tickets are local to a running API.
         // On relaunch, resubmitting by clip rejoins any surviving task.
         try await pending?.begin(clip)
-        var replacedExpiredTicket = false
+        return clip
+    }
+
+    private func poll(_ item: QueueItem, replaced: inout Set<UUID>) async throws -> Bool {
+        guard let clip = item.clipID else { throw ServiceError(message: "Import failed.") }
         while true {
             try Task.checkCancellation()
             guard case .submitted(_, let ticket) = item.work else {
@@ -241,21 +328,20 @@ final class JobQueue {
                 job = try await service.progress(ticket)
             } catch is JobUnavailable {
                 item.work = .imported(clip)
-                guard !replacedExpiredTicket else { throw JobUnavailable() }
-                replacedExpiredTicket = true
+                guard replaced.insert(item.id).inserted else { throw JobUnavailable() }
                 continue
             }
             switch job.status {
             case .running:
                 item.stage = job.stage.capitalized
-                try await Task.sleep(for: .milliseconds(400))
+                return false
             case .done:
                 guard job.results["kasper"] != nil else {
                     item.work = .imported(clip)
                     throw ServiceError(message: "Missing Kasper result.")
                 }
                 reusedID = job.cached?["kasper"] == true ? clip : nil
-                return
+                return true
             case .error:
                 item.work = .imported(clip)
                 try await pending?.finish(clip)

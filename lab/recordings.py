@@ -6,11 +6,11 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
-import soundfile as sf
 from pydantic import BaseModel, Field
 
 from . import store
-from .audio import SR, convert, match_level
+from .audio import convert
+from .listening import write_listening_copy
 from .store import atomic, digest, load, lock, save
 
 
@@ -57,9 +57,8 @@ def _prepare(path, sha, start, end, kind, name):
     clip = read_manifest(folder) if manifest.exists() else None
     if clip and audio.exists():
         if clip.get("playback_lufs") != -24 or not original.exists():
-            x, _ = sf.read(audio)
             with atomic(original) as tmp:
-                sf.write(tmp, match_level(x, -24), SR)
+                write_listening_copy(audio, tmp)
             clip["playback_lufs"] = -24
             save(manifest, clip)
         return clip
@@ -68,9 +67,8 @@ def _prepare(path, sha, start, end, kind, name):
     meta = inspect(src)
     with atomic(audio) as tmp:
         convert(src, tmp, start, end)
-    x, _ = sf.read(audio)
     with atomic(original) as tmp:
-        sf.write(tmp, match_level(x, -24), SR)
+        duration = write_listening_copy(audio, tmp)
     meta["format"]["filename"] = name
     clip = {
         "id": ident,
@@ -79,7 +77,7 @@ def _prepare(path, sha, start, end, kind, name):
         "playback_lufs": -24,
         "kind": kind,
         "start": start,
-        "duration": len(x) / SR,
+        "duration": duration,
         "source": sha,
         "metadata": meta,
     }

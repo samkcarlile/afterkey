@@ -46,12 +46,21 @@ def _cached(key):
     return None
 
 
-def run(clips, model, config=None, refresh=False, progress=print):
+def run(
+    clips,
+    model,
+    config=None,
+    refresh=False,
+    progress=print,
+    *,
+    isolate_publication=False,
+):
+    """Queued jobs can opt into per-document errors once inference succeeds."""
     with lock("worker"):
-        return _run(clips, model, config or {}, refresh, progress)
+        return _run(clips, model, config or {}, refresh, progress, isolate_publication)
 
 
-def _run(clips, model, config, refresh, progress):
+def _run(clips, model, config, refresh, progress, isolate_publication):
     fingerprint = workers.fingerprint_model(model, config)
     jobs = {}
     outputs = []
@@ -98,6 +107,12 @@ def _run(clips, model, config, refresh, progress):
             cached=saved is not None or key not in jobs,
         )
         progress(f"{model} · rendering {clip['name']}")
-        publish(clip, result, refresh)
-        results.append(result)
+        try:
+            publish(clip, result, refresh)
+        except Exception as exc:
+            if not isolate_publication:
+                raise
+            results.append(exc)
+        else:
+            results.append(result)
     return results

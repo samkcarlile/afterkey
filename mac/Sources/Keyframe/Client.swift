@@ -55,7 +55,7 @@ final class LocalOnly: NSObject, URLSessionTaskDelegate {
 }
 
 actor Client: RecordingService {
-    private let store: URL
+    let store: URL
     private let controller: ServiceController?
     let base: URL
     let session: URLSession
@@ -76,6 +76,9 @@ actor Client: RecordingService {
         _ path: String, json: String? = nil, file: URL? = nil, boundary: String? = nil
     ) async throws -> Data {
         var request = URLRequest(url: base.appending(path: path))
+        if path.contains("/results/") {
+            request.setValue("local", forHTTPHeaderField: "X-Keyframe-Playback")
+        }
         request.timeoutInterval = file == nil ? 15 : 600
         let data: Data
         let response: URLResponse
@@ -124,6 +127,39 @@ actor Client: RecordingService {
     func midi(clip: String, result: String) async throws -> Data {
         try await verify()
         return try await bytes("clips/\(clip)/midi/\(result)")
+    }
+
+    // One page of immutable MIDI bytes. Always republish through MIDIExport:
+    // the Finder copy may have moved or been edited since the last refresh.
+    private struct MIDIEntry {
+        let clip: String
+        let result: String
+        let collection: Data
+        let bytes: Data
+    }
+    private var prepared: [MIDIEntry] = []
+
+    func deliveryBytes(clip: String, result: String) async throws -> Data {
+        try Task.checkCancellation()
+        let marker = store.appending(path: "collection_id")
+        let collection = try? Data(contentsOf: marker)
+        if let hit = prepared.first(where: { $0.clip == clip && $0.result == result && $0.collection == collection }) {
+            let folder = store.appending(path: "clips/\(clip)/results/\(result)")
+            let canonical = folder.appending(path: "notes.mid")
+            if FileManager.default.fileExists(atPath: folder.appending(path: "result.json").path),
+               (try? canonical.resourceValues(forKeys: [.fileSizeKey]).fileSize) == hit.bytes.count,
+               (try? Data(contentsOf: canonical)) == hit.bytes {
+                return hit.bytes
+            }
+        }
+        let data = try await midi(clip: clip, result: result)
+        try Task.checkCancellation()
+        if let collection, data.count <= 1_048_576, (try? Data(contentsOf: marker)) == collection {
+            prepared.removeAll { $0.clip == clip }
+            prepared.append(MIDIEntry(clip: clip, result: result, collection: collection, bytes: data))
+            if prepared.count > 10 { prepared.removeFirst() }
+        }
+        return data
     }
 
     func recents() async throws -> [Recent] {
@@ -178,5 +214,19 @@ actor Client: RecordingService {
     func progress(_ job: String) async throws -> Job {
         try await verify()
         return try await request("jobs/\(job)")
+    }
+}
+
+protocol BatchRecordingService: RecordingService {
+    func submitBatch(_ clips: [String]) async throws -> [String]
+}
+
+extension Client: BatchRecordingService {
+    func submitBatch(_ clips: [String]) async throws -> [String] {
+        struct Tickets: Decodable { let jobs: [String] }
+        try await verify()
+        let body = try JSONEncoder().encode(["clips": clips])
+        let tickets: Tickets = try await request("kasper-batch", json: String(decoding: body, as: UTF8.self))
+        return tickets.jobs
     }
 }

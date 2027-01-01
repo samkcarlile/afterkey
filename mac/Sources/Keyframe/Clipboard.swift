@@ -21,6 +21,7 @@ extension JobQueue {
 struct ClipboardAudio: Sendable {
     let name: String
     private let data: Data
+    var byteCount: Int { data.count }
 
     @MainActor init?(_ item: NSPasteboardItem) {
         for type in item.types {

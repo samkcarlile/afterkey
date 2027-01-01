@@ -25,7 +25,10 @@ func syntheticAPIToDragPasteboard() async throws {
     let root = URL(filePath: fixture, directoryHint: .isDirectory)
     let store = root.appending(path: "store")
     let client = Client(store: store, port: 18746)
-    let delivery = Delivery(client: client, exports: MIDIExport(store: store))
+    // Edit and delete only the copies produced by this test, even on a reused fixture.
+    let scratch = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: scratch) }
+    let delivery = Delivery(client: client, exports: MIDIExport(store: scratch))
     let rows = try await client.recents()
     try #require(rows.count == 2 && rows.allSatisfy { $0.name == "Study.m4a" })
     var names = Set<String>()
@@ -42,6 +45,18 @@ func syntheticAPIToDragPasteboard() async throws {
         let received = try #require((board.readObjects(forClasses: [NSURL.self]) as? [URL])?.first)
         #expect(try Data(contentsOf: received) == expected)
         #expect(try await delivery.prepare(row).url == received)
+        let missing = Recent(id: row.id, name: row.name, duration: row.duration, results: [
+            "kasper": RecordingResult(id: "missing", noteCount: 1, audioAvailable: false)
+        ])
+        await #expect(throws: ServiceError.self) { try await delivery.prepare(missing) }
+        let edited = Data("External edit".utf8)
+        try edited.write(to: received, options: .atomic)
+        let replacement = try await delivery.prepare(row)
+        #expect(try Data(contentsOf: received) == edited)
+        #expect(try Data(contentsOf: replacement.url) == expected)
+        try FileManager.default.removeItem(at: replacement.url)
+        let restored = try await delivery.prepare(row)
+        #expect(try Data(contentsOf: restored.url) == expected)
         names.insert(received.lastPathComponent)
     }
     #expect(names.count == 2)

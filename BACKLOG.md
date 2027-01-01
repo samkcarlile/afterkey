@@ -14,3 +14,8 @@
 
 ## Performance
 - [x] Improve piano roll scrolling performance, particularly during rapid scrolling.
+- [x] Complete the [P0–P5 performance plan](PERFORMANCE_PLAN.md) and [record release measurements](EXPERIMENTS.md#p5--final-release-comparison).
+- [ ] Publish each Kasper result as soon as it is ready. Compare first MIDI and total batch time against P5, including mixed hits, failure recovery and exact MIDI bytes.
+- [ ] Profile device playback latency, SwiftUI frame pacing and energy use with Instruments on synthetic recordings. Separate idle, paused, playing and scrubbing costs.
+- [ ] Benchmark cold and warm Recent refreshes above 4,096 recordings before considering a persistent index. Verify freshness after CLI and workbench writes.
+- [ ] If clean-launch verification fails again, capture startup timing and service readiness without logging recording names, paths or predictions.

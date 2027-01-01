@@ -162,3 +162,69 @@ func interruptedPollingResumesTheSameTicketAndHandlesExpiredServiceJobs() async 
     #expect(queue.items.isEmpty)
     #expect(await service.calls.suffix(5) == ["upload expired", "submit expired", "poll expired", "submit expired", "poll expired"])
 }
+
+private actor BatchService: BatchRecordingService {
+    let single = TestService()
+    var batches: [[String]] = []
+    var loads = 0
+    func recents() async -> [Recent] {
+        loads += 1
+        return await single.recents()
+    }
+    func upload(_ url: URL) async throws -> String { try await single.upload(url) }
+    func submit(_ clip: String) async -> String { await single.submit(clip) }
+    func submitBatch(_ clips: [String]) throws -> [String] {
+        batches.append(clips)
+        if clips.contains("legacy") { throw URLError(.badServerResponse) }
+        return clips
+    }
+    func progress(_ job: String) async throws -> Job { try await single.progress(job) }
+}
+
+@MainActor @Test
+func orderedBatchesRecoverIndependentTicketsAndCoalesceRefreshes() async throws {
+    let service = BatchService()
+    let queue = JobQueue(service: service)
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+    let urls = ["good", "expired", "good", "interrupted", "legacy", "new", "large"].map { root.appending(path: $0) }
+    for url in urls { try Data(count: url.lastPathComponent == "large" ? 3_000_000 : 1).write(to: url) }
+    queue.enqueue(urls)
+    try await waitUntil { !queue.busy }
+    #expect(await service.batches == [["good", "expired", "interrupted"], ["legacy", "new"]])
+    #expect(await service.loads == 3)
+    let failed = try #require(queue.items.first)
+    #expect(failed.clipID == "interrupted")
+    queue.retry(failed)
+    await queue.finish()
+    #expect(queue.items.isEmpty)
+    let calls = await service.single.calls
+    #expect(calls.filter { $0.hasPrefix("submit") } == ["submit expired", "submit legacy", "submit new", "submit large"])
+    #expect(calls.filter { $0 == "poll interrupted" }.count == 2)
+}
+
+@MainActor @Test
+func interruptedBatchKeepsOnlyUnfinishedMarkers() async throws {
+    let store = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: store) }
+    let service = BatchService()
+    let pending = Pending(store: store)
+    let queue = JobQueue(service: service, pending: pending)
+    try FileManager.default.createDirectory(at: store, withIntermediateDirectories: false)
+    let urls = ["slow", "good", "bad"].map { store.appending(path: $0) }
+    for url in urls { try Data([0]).write(to: url) }
+    queue.enqueue(urls)
+    let finish = Task { await queue.finish() }
+    try await waitUntil { queue.finishing && queue.recents.count == 1 }
+    #expect(queue.items.last?.failure == "Unable to decode audio")
+    #expect(queue.visibleRecents.first?.id == "good")
+    queue.stopWaiting()
+    await finish.value
+    #expect(try await pending.load() == ["slow"])
+    let restarted = JobQueue(service: service, pending: pending)
+    restarted.start()
+    await restarted.finish()
+    #expect(try await pending.load().isEmpty)
+    #expect(restarted.items.isEmpty)
+}

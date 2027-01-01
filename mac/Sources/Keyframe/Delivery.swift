@@ -8,7 +8,6 @@ final class Delivery {
     var dismiss: () -> Void = {}
     var selection: String?
     private var saving = false
-
     init(client: Client, exports: MIDIExport) {
         self.client = client
         self.exports = exports
@@ -28,9 +27,11 @@ final class Delivery {
 
     func prepare(_ row: Recent) async throws -> PreparedMIDI {
         guard let result = row.kasper else { throw ServiceError(message: "Transcribe this recording first.") }
-        let data = try await client.midi(clip: row.id, result: result.id)
+        let data = try await client.deliveryBytes(clip: row.id, result: result.id)
         try Task.checkCancellation()
-        return try await exports.prepare(clipID: row.id, resultID: result.id, name: row.name, data: data)
+        let file = try await exports.prepare(clipID: row.id, resultID: result.id, name: row.name, data: data)
+        try Task.checkCancellation()
+        return file
     }
 
     func save(_ row: Recent) {

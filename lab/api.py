@@ -1,4 +1,3 @@
-import math
 import shutil
 import subprocess
 import tempfile
@@ -7,14 +6,16 @@ from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import annotations, results, store
 from .audio import crop, midi
 from .jobs import JobQueue
+from .locations import CACHES, cache_root
+from .recent import recent_recordings
 from .recordings import Clip, prepare, read_manifest, recordings
-from .store import atomic, load, save
+from .store import atomic, save
 from .workers import WorkerError, models
 
 app = FastAPI()
@@ -72,33 +73,10 @@ def touch(clip):
     save(directory(clip["id"]) / "last_used.json", time.time())
 
 
-def full_recording(clip):
-    if "full_recording" in clip:
-        return clip["full_recording"]
-    try:
-        duration = float(clip["metadata"]["format"]["duration"])
-    except (KeyError, TypeError, ValueError, OverflowError):
-        return False
-    # Allow for encoder delay and container duration rounding on older imports.
-    return clip["start"] == 0 and abs(clip["duration"] - duration) <= 0.05
-
-
 @app.get("/api/recents")
 def recents():
-    rows = []
-    for modified, clip in recordings():
-        if clip["kind"] != "real" or not full_recording(clip):
-            continue
-        try:
-            last = float(load(store.DATA / "clips" / clip["id"] / "last_used.json"))
-            if not math.isfinite(last):
-                raise ValueError
-        except (OSError, ValueError, TypeError, OverflowError):
-            last = modified / 1e9
-        rows.append((last, clip))
-
     summaries = []
-    for last, clip in sorted(rows, key=lambda row: -row[0])[:10]:
+    for last, clip in recent_recordings():
         summary = {
             r["model"]: {
                 "id": r["id"],
@@ -208,6 +186,27 @@ def submit(ident: str, request: Request):
         raise HTTPException(422, "Invalid model settings") from exc
 
 
+class KasperBatch(BaseModel):
+    clips: list[str] = Field(min_length=1, max_length=3)
+
+
+@app.post("/api/kasper-batch")
+def submit_kasper(request: KasperBatch):
+    clips = [read_clip(directory(ident)) for ident in request.clips]
+    if "kasper" not in models():
+        raise HTTPException(422, "Select a valid model")
+    for clip in clips:
+        touch(clip)
+    try:
+        return {"jobs": jobs.submit_kasper(clips)}
+    except WorkerError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except FileNotFoundError:
+        raise HTTPException(409, "Audio or adapter missing. Check Diagnostics.")
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid model settings") from exc
+
+
 @app.get("/api/jobs/{key}")
 def progress(key: str):
     state = jobs.get(key)
@@ -217,13 +216,32 @@ def progress(key: str):
 
 
 @app.get("/api/clips/{ident}/results/{key}")
-def selected_result(ident: str, key: str):
+def selected_result(
+    ident: str, key: str, x_keyframe_playback: str | None = Header(None)
+):
     root = directory(ident)
     checked(root / "results", key, "result.json")
-    result = results.published(read_clip(root), key)
+    clip = read_clip(root)
+    local = x_keyframe_playback == "local"
+    result = results.ready_result(clip, key) if local else results.published(clip, key)
     if not result:
         raise HTTPException(404, "Result unavailable")
-    return {field: result[field] for field in ("id", "clip", "model", "notes")}
+    response = {field: result[field] for field in ("id", "clip", "model", "notes")}
+    if local:
+        # Only advertise a storage class, never a filesystem path. Older APIs
+        # omit this field and clients can still use the download endpoints.
+        if not (root / "original.wav").is_file():
+            raise HTTPException(404, "Audio unavailable")
+        if (
+            results.render_path(clip, key, result)
+            == root / "results" / key / "piano.wav"
+        ):
+            response["audio_store"] = "legacy"
+        else:
+            response["audio_store"] = (
+                "system" if cache_root(store.DATA) == CACHES else "collection"
+            )
+    return response
 
 
 @app.get("/api/clips/{ident}/audio/{key}")

@@ -135,3 +135,19 @@ the test API exits. Use disposable arrangements and no playback. Drag the
 41-note grip separately into Logic and Bitwig and verify the imported
 region. Check direct Voice Memos only with a known synthetic memo. See
 [physical results](../EXPERIMENTS.md#phase-5-physical-recheck).
+
+## Performance checks
+
+Run `./mac/performance` from the root with loopback port 28746 free. It
+prints a fresh temporary directory containing synthetic data and logs.
+Run `./mac/performance --panel` to include a brief visible, click-through
+panel with offline playback. Run each on its own, without other workers.
+See [the measurements](../EXPERIMENTS.md#p5--final-release-comparison)
+for timing boundaries and caveats.
+
+A single drop starts immediately. Up to three short recordings already
+waiting can share a Kasper worker. The first MIDI in a batch may take
+longer while the group finishes. Large uploads and submitted retries
+are handled individually. Each imported recording has its own recovery
+marker. The native player opens validated local WAVs directly when the
+service supports it. Restart an older service to enable these changes.

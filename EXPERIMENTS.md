@@ -1,5 +1,15 @@
 # Experiment log
 
+## 2027-01-01 · Mac performance review
+
+At `9465b53` on Apple Silicon, Swift 6.1.2 release build. Used isolated stores and the synthetic Fluid room AAC. These are local spot measurements. The Swift harness used the native queue and owned loopback API, with offline playback and no visible popover. Model misses used empty local result and probability caches. The system and JIT caches were left intact.
+
+- **One drop.** The service took 655 ms to become ready. After startup, enqueue through queue finish for a six-second FFmpeg cut at 49 s took 4.37 s including 3.72 s worker wall time and 1.64 GB sampled peak worker RSS. The two confirmed cache hits took 9.7 and 8.2 ms. Preparing the 41-note MIDI took 9.7 ms initially and about 2 ms subsequently. Loading both WAVs and preparing the offline player took 77 ms initially and 9–10 ms subsequently.
+- **Three drops.** Compared the underlying Kasper pipeline after import for six-second excerpts beginning at 5, 24 and 40 s. One call to `run(clips, ...)` took 6.26 s, then three separate calls in another fresh store took 11.34 s total. All were cache misses. Notes and MIDI bytes matched for each pair. Sampled worker peaks were 1.64 GB batched and up to 1.62 GB individually. One trial per mode, excluding Swift, HTTP and polling. Batch publication waits for the worker to finish all three.
+- **Large drops.** Timed synchronous `JobQueue.enqueue` with prebuilt unique local URLs, cancelling the drain after timing and before import in a scratch copy. 100, 500, 1,000 and 2,000 files took 1.6, 35, 139 and 541 ms respectively on the main actor.
+- **Recent.** Direct `lab.api.recents()` median of seven calls after warmup, with 10, 100, 500, 1,000 and 2,000 full-recording manifests plus one seed clip, no saved results, and input WAVs for the top ten. Times were 2.7, 8.6, 30.5, 62.6 and 133.5 ms respectively. Excludes HTTP, Swift and row preparation.
+- **Long imports.** Repeated the six-second AAC using FFmpeg stream copy. Fresh Python processes calling `prepare` for roughly 1, 5 and 10 minutes peaked at 190, 514 and 917 MiB RSS respectively. Includes the interpreter and libraries. Excludes the FFmpeg child, model and Swift app.
+
 ## 2027-01-01 · Local Mac install
 
 In a disposable home, `./mac/install` installed and updated the release bundle and refused an unrelated directory named Keyframe.app. Installed in `~/Applications` and verified the signature with `codesign --verify --strict`. The installed copy passed `swift mac/clean-launch.swift --installed` with a minimal PATH, matching scratch collection, silent AAC import and clean shutdown. The checkout still supplies the backend and models.
@@ -216,3 +226,51 @@ Verified the compact footer and bottom fade in a native window with ten
 synthetic rows in Light and Dark. Scrolling to the last row leaves its
 trailing divider below the viewport, so the fade ignores that spacing.
 The list gained 15 points of height without resizing the popover.
+
+## 2027-01-01 · Native optimization P0–P5
+
+P0 at 9465b53. Run `./mac/performance` from the checkout with loopback 28746 free. Each invocation prints a new temporary directory. Leave system and JIT caches warm, start with empty collection and probability caches. First MIDI includes upload, polling, Recent, up to one 5 ms observation interval and named export preparation. Total includes this preparation and queue drain. Single trials, synthetic only.
+
+- Six seconds at 49 s took 4.151 s, then 26 and 20 ms with confirmed reuse. Three at 5/24/40 s took 4.143 s to first MIDI and 12.337 s total. Four worker profiles, peak 1,654 MB.
+- Main actor enqueue at 100/500/1000/2000 took 1.50/33.54/132.86/533.53 ms. Direct warm Recent median of seven with one additional seed took 6.93/27.41/54.18/110.24 ms.
+- Fresh Python process peak RSS at 60.140/300.698/601.397 seconds was 189.7/515.7/920.5 MiB. Retained temporary reference WAVs for exact comparison.
+- Three additional prepares of the same export took 4.0/3.2/2.4 ms. Offline playback opens took 71.5/10.1/10.1 ms with six WAV GETs.
+
+### P1–P3 · First integrated pass
+
+- P1 single 4.121 s, hits 19.8/14.6 ms. Batch first MIDI and total 6.806 s (45% shorter total, first 2.66 s later), sampled peak 1,694 MB. Compared all four note arrays (41/19/20/30) and canonical MIDI bytes with P0, all identical. Limit batches to three and 30 s of aggregate uncached material. Preserve individual jobs and the existing submission route.
+- P2 fresh-process RSS 111.5/112.4/113.8 MiB. Compared all six WAVs against P0 byte for byte, including headers. Identical frames, loudness, peaks and dynamics. Streaming uses a second disk pass and keeps per-hop energies. The renderer fingerprint remains unchanged.
+- P3 enqueue 0.158/0.612/1.248/2.528 ms. Warm Recent 2.24/3.30/4.58/7.91 ms. Retain linear file checks with bounded parsing caches to detect other writers. No persistent index.
+- P4 baseline on the 601.397 s import with a synthetic one-note manifest and same-duration WAV copied as a render to isolate transfer. Three offline opens took 292/238/230 ms and downloaded six WAVs totaling 318,259,464 bytes. No physical output.
+
+### P4 · Playback and delivery
+
+Initial long playback rerun took 58/5.8/4.5 ms. The native client asks for an exact validated result and the API returns a storage class. AVFoundation opens the pair read-only in place. No second audio cache or new temporary file lifecycle. An older API still uses the existing streamed download fallback. A bounded MIDI cache checks collection identity and compares canonical bytes, then uses the original collision-safe exporter. Independent review prompted the identity check and a fallback when the system cache is unavailable.
+
+### P5 · Final release comparison
+
+Run `./mac/performance --panel` for the visible test as well. Run one benchmark at a time. The queue test uses a dedicated verified API with startup excluded. Import RSS excludes FFmpeg, Swift and inference. Worker peaks use decimal MB, import memory uses MiB. These are paired spot checks on this Mac. Polling granularity is 400 ms, so small transcription time differences carry little weight.
+
+| Synthetic task | P0 | Final |
+|---|---:|---:|
+| Single drop through prepared MIDI | 4.151 s | 4.163 s |
+| Two repeat drops | 26 / 20 ms | 18 / 17 ms |
+| Three drops, first prepared MIDI | 4.143 s | 6.776 s |
+| Three drops, complete | 12.337 s | 6.776 s |
+| Max sampled worker RSS | 1,654 MB | 1,687 MB |
+| Import RSS, 1 / 5 / 10 min | 190 / 516 / 921 MiB | 110 / 114 / 114 MiB |
+| Enqueue 100 / 500 / 1,000 / 2,000 | 1.50 / 33.54 / 132.86 / 533.53 ms | 0.16 / 0.63 / 1.27 / 2.52 ms |
+| Warm Recent, same counts | 6.93 / 27.41 / 54.18 / 110.24 ms | 2.36 / 3.37 / 4.66 / 7.35 ms |
+| Three repeat MIDI prepares | 3.97 / 3.16 / 2.43 ms | 0.39 / 0.33 / 0.23 ms |
+| Three short playback opens | 71.5 / 10.1 / 10.1 ms | 66.3 / 5.4 / 4.5 ms |
+| Three long playback opens | 292 / 238 / 230 ms | 56.6 / 5.8 / 4.5 ms |
+
+Compared the four native note arrays and MIDI files directly and all three input/listening pairs against P0. Every comparison was exact. Same API log scope before the panel test, seven MIDI GETs became two (1,893 → 559 payload bytes), six short WAV GETs became zero (3,182,856 bytes avoided). Three long opens also needed zero WAV GETs. The long test isolates I/O and uses a minimal note list. The separate two-AAC integration check used real model renders.
+
+**Live panel and idle.** Four synthetic rows, visible nonactivating NSPanel hosting the real SwiftUI panel, 132,300 offline frames paced over three seconds, two switches. Recorded 84 playhead changes with median/p95/max intervals 35.5/37.5/38.4 ms. Final paused position was 3.000 seconds. Swift test process used 0.03% of one core paused and 28.8% during the instrumented run including manual rendering and SwiftUI observation. These are update intervals, not compositor frames. A separate LaunchServices release process with the panel closed, two seconds settling then six seconds of psutil sampling, showed 0.0% CPU rounded and 30.0 MiB RSS for Keyframe, 0.3% and 124.0 MiB for its API. No power meter, physical audio latency, device switch or DAW tests in this pass.
+
+**Regression.** `KEYFRAME_MODELS=1 ./smoke --models` in a fresh store passed 75 Python and 25 Bun tests, Ruff, Biome, type checking and web build. One Starlette deprecation warning. Both workers returned 40 notes and onset F1 1.0 on the six-second repeats. The checkout passed the optimized release conversion, restart and workbench handoff, then the Swift suite with delivery, service and library fixtures (49 discovered, four opt-in checks skipped there and exercised separately). Verified the ad hoc bundle with strict codesign. The initial Vite test conflicted with an existing checkout server. A temporary checkout isolated that test but differed in library path resolution. After the owner quit Keyframe the original checkout passed on standard ports. The first clean launch failed collection verification. A repeat and a separate instrumented idle launch passed with minimal PATH and synthetic AAC. No installed bundle was replaced.
+
+**Accuracy and launch follow-up.** A separate fresh-store `./piano bench --label native-final` ran all four primary conditions with both models, all eight cache flags false. `./piano compare baselines/v1 RUN` returned zero deltas. Direct comparison of every stored baseline metric also matched for every condition. Kasper scored 99.01% pooled onset F1, 26 misses (14 quiet inner), one extra and 77/100 exact chords. Transkun scored 96.88%, 68 misses (40 quiet inner), 16 extras and 56/100 exact chords. Both retained 148/148 repeats. This is synthetic regression evidence only. A final uninstrumented clean launch passed, giving three consecutive passes after the initial unexplained failure. `./mac/doctor` passed against the isolated store. No test listeners remained.
+
+**Tradeoffs.** The size check excludes uploads over 2 MiB from grouping before decode. Smaller compressed files can still delay a neighbor during import. An uncached worker batch publishes after inference returns, so the first drop in a group waits for other members. Reducing this delay without giving up throughput would require earlier publication from the worker. Recent still performs linear metadata checks. The streaming import uses pyloudnorm filter definitions through a private attribute. Keep byte-equivalence tests in the dependency upgrade process.

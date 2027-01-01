@@ -1,0 +1,100 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+D=$(mktemp -d)
+echo "Synthetic scratch directory $D"
+export PIANO_LAB_DATA="$D/store"
+mkdir "$PIANO_LAB_DATA"
+./piano fixtures
+for n in 5 24 40 49; do
+    ffmpeg -loglevel error -ss "$n" -t 6 -i "$D/store/suite/fluid-room.m4a" "$D/$n.m4a"
+done
+start_api() {
+    export PIANO_LAB_DATA="$1"
+    .venv/bin/python -m uvicorn lab.api:app --host 127.0.0.1 --port 28746 > "$D/$2.log" 2>&1 &
+    pid=$!
+    trap 'kill "$pid" || true' EXIT
+    for ((i=0; i<100; i++)); do
+        kill -0 "$pid"
+        if grep -q 'Uvicorn running' "$D/$2.log"; then
+            curl --noproxy '*' -fsS http://127.0.0.1:28746/api/health > "$D/health.json"
+            return
+        fi
+        sleep 0.1
+    done
+    echo "Test service unavailable" >&2
+    exit 1
+}
+stop_api() {
+    kill "$pid"
+    wait "$pid" || true
+    trap - EXIT
+}
+
+start_api "$D/native" api
+KEYFRAME_PERF="$D" swift test -c release --package-path mac --filter syntheticPerformance
+.venv/bin/python - "$D/api.log" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+from lab import store
+log = Path(sys.argv[1]).read_text()
+print("MIDI and WAV GETs", log.count("/midi/"), log.count("/audio/"))
+for path in sorted(store.DATA.glob("clips/*/results/*/result.json")):
+    clip = path.parents[2]
+    result = store.load(path)
+    midi = path.with_name("notes.mid").read_bytes()
+    print(store.load(clip/"clip.json")["name"], "notes", len(result["notes"]),
+          "SHA256", hashlib.sha256(json.dumps(result["notes"], sort_keys=True).encode()).hexdigest(),
+          "MIDI bytes", len(midi), hashlib.sha256(midi).hexdigest())
+PY
+if [[ ${1:-} == --panel ]]; then
+    KEYFRAME_PANEL_PERF="$D/native" swift test -c release --package-path mac --filter livePanelPerformance
+fi
+stop_api
+grep -hE 'peak_worker_rss_mb|batch_size' "$D"/native/cache/*/profile.json
+for m in 1 5 10; do
+    ffmpeg -loglevel error -stream_loop $((10*m-1)) -i "$D/49.m4a" -c copy "$D/$m-min.m4a"
+    PIANO_LAB_DATA="$D/import$m" .venv/bin/python - "$D/$m-min.m4a" <<'PY'
+import resource, sys
+from lab.recordings import prepare
+from lab.store import DATA, digest
+clip = prepare(sys.argv[1])
+root = DATA / "clips" / clip["id"]
+print("import", clip["duration"], resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/2**20,
+      digest(root/"input.wav"), digest(root/"original.wav"))
+PY
+done
+PIANO_LAB_DATA="$D/recent" .venv/bin/python - "$D/49.m4a" <<'PY'
+import statistics, sys, timeit
+from lab import api, store
+seed = api.prepare(sys.argv[1])
+for i in range(1, 2001):
+    root = store.DATA / "clips" / str(i)
+    root.mkdir()
+    store.save(root / "clip.json", seed | {"id": str(i)})
+    if i in (100, 500, 1000, 2000):
+        for j in range(i-9, i+1):
+            (root.parent / str(j) / "input.wav").hardlink_to(root.parent / seed["id"] / "input.wav")
+        assert len(api.recents()) == 10
+        print("Recent", i, statistics.median(timeit.repeat(api.recents, number=1, repeat=7))*1000)
+PY
+
+# Isolate playback I/O from inference and synthesis on a long recording.
+PIANO_LAB_DATA="$D/import10" .venv/bin/python - <<'PY'
+from lab import store, results, audio
+import shutil
+root, = (store.DATA/"clips").iterdir()
+clip = store.load(root/"clip.json")
+folder = root/"results"/"test"
+folder.mkdir(parents=True)
+data = dict(id="test", clip=clip["id"], model="kasper", notes=[audio.note(60, 0.1, 0.2)], renderer=results._renderer())
+store.save(folder/"result.json",data)
+audio.midi(data["notes"],folder/"notes.mid")
+shutil.copyfile(root/"original.wav",results.render_path(clip,"test",writing=True))
+print("bytes per pair", 2*(root/"original.wav").stat().st_size)
+PY
+start_api "$D/import10" playback
+KEYFRAME_LONG_PERF="$D/import10" swift test -c release --package-path mac --filter longPlaybackPerformance
+stop_api
+echo "Long playback WAV requests"
+grep -c '/audio/' "$D/playback.log" || true

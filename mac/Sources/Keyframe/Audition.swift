@@ -16,14 +16,15 @@ struct Take: Equatable, Sendable {
 }
 
 extension Client {
-    // URLSession streams WAVs to temporary files. Open them before unlinking so
-    // playback can read ahead without keeping a second collection on disk.
+    // Open the verified collection in place. Revalidate the exact version on
+    // each expansion so a render repair or eviction is visible immediately.
     func audition(_ take: Take, offline: Bool) async throws -> ([RollNote], Playback) {
         struct Result: Decodable {
             let id: String
             let clip: String
             let model: String
             let notes: [RollNote]
+            let audioStore: String?
         }
         try await verify()
         let path = "clips/\(take.clip)"
@@ -31,6 +32,31 @@ extension Client {
         guard result.clip == take.clip, result.id == take.result, result.model == "kasper"
         else { throw ServiceError(message: "Recording changed. Refresh Recent.") }
 
+        if let location = result.audioStore {
+            guard [take.clip, take.result].allSatisfy({ id in
+                !id.isEmpty && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            }) else { throw ServiceError(message: "Invalid recording identity.") }
+            let folder = store.appending(path: "clips/\(take.clip)")
+            let piano: URL
+            switch location {
+            case "legacy":
+                piano = folder.appending(path: "results/\(take.result)/piano.wav")
+            case "collection", "system":
+                let cache = location == "system"
+                    ? URL.cachesDirectory.appending(path: "Keyframe")
+                    : store.appending(path: "cache")
+                piano = cache.appending(path: "renders/\(take.clip)/\(take.result)/piano.wav")
+            default:
+                throw ServiceError(message: "Unknown audio location.")
+            }
+            try Task.checkCancellation()
+            if FileManager.default.isReadableFile(atPath: piano.path) {
+                let player = try await Playback(original: folder.appending(path: "original.wav"), midi: piano, offline: offline)
+                return (result.notes.filter { (0...127).contains($0.pitch) }, player)
+            }
+        }
+
+        // Compatibility with an already running API from before local playback.
         func download(_ source: String) async throws -> URL {
             try Task.checkCancellation()
             let (file, response) = try await session.download(from: base.appending(path: "\(path)/audio/\(source)"))
