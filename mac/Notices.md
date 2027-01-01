@@ -1,5 +1,8 @@
 Afterkey private beta
 
+Afterkey’s original source code is licensed under MIT. See Afterkey-MIT.txt.
+Artwork, screenshots and third-party components are excluded from that grant.
+
 Kasper audio-to-midi and modelutil by kasper0406
 https://github.com/kasper0406/audio-to-midi
 See adapters/kasper/assets.json for the revision and ensemble release.

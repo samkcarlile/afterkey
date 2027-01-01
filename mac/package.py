@@ -107,6 +107,7 @@ for name in ("ffmpeg", "ffprobe"):
     copy(ffmpeg / name, root / "bin" / name)
 for name in ("LICENSE.md", "COPYING.LGPLv2.1"):
     copy(ffmpeg / name, root / "Notices/FFmpeg" / name)
+copy("LICENSE", root / "Notices/Afterkey-MIT.txt")
 copy("docs/assets.md", root / "Notices/assets.md")
 copy("mac/Notices.md", root / "Notices/README.md")
 for name in (

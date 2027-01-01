@@ -120,8 +120,8 @@ both files and checking the checksum. Until then, report that step as pending.
 
 ## Phase 4 — Public distribution checklist
 
-- Choose a license for Afterkey's own code. Credit models in the README and
-  include applicable notices in the app. Free distribution and attribution
+- Verify that the app includes [Afterkey’s MIT license](../LICENSE) and
+  all applicable third-party notices. Free distribution and attribution
   alone do not grant redistribution rights. See [GitHub's licensing guide](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository).
 - Confirm terms for the pinned [Kasper code and decoder](../adapters/kasper/README.md)
   and separately for model downloads. No top-level license was identified in

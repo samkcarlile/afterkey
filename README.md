@@ -21,7 +21,7 @@ Mac. No account or API key is required.
 ## Setup
 
 On your development Mac, follow the setup below and use `./mac/install` for
-everyday use and updates. For release testing or distribution, use the
+everyday use and updates. For local release testing, use the
 [standalone DMG](mac/Beta.md), which runs without a checkout and includes Kasper only.
 
 To build from source, use **macOS 15 or later** on Apple Silicon with
@@ -95,12 +95,22 @@ Application Support or select a separate store with `PIANO_LAB_DATA`.
 Use trusted files and keep the unauthenticated API and workbench on
 loopback. Keep recordings, raw predictions and private reports out of Git.
 
-## Model credits
+## License and model credits
+
+Afterkey’s original source code is licensed under the [MIT License](LICENSE).
+The grant excludes artwork and screenshots. Third-party code, model weights
+and piano samples remain subject to their own terms.
 
 Afterkey uses [Kasper audio-to-midi](https://github.com/kasper0406/audio-to-midi)
 for menu bar transcription and offers [Transkun V2](https://github.com/Yujia-Yan/Transkun)
 in the workbench. See [sample credits and model terms](docs/assets.md) for
 pinned versions and redistribution notes.
+
+Setup downloads the models separately. The standalone Mac app bundles
+Kasper code and its decoder. The [pinned version of Kasper](adapters/kasper/README.md)
+doesn’t specify redistribution terms. Keep builds private until
+[redistribution permissions](docs/mac-distribution.md#phase-4--public-distribution-checklist)
+are confirmed.
 
 ## Development
 
