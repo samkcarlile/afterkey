@@ -90,7 +90,6 @@ struct Panel: View {
             .overlay {
                 FileDropTarget(onDrop: queue.enqueue, onClick: choose).accessibilityHidden(true)
             }
-            Text("For Voice Memos, drag to Finder first.").font(.caption).foregroundStyle(.secondary)
             if let message = queue.pasteError {
                 HStack {
                     Text(message).font(.callout)
