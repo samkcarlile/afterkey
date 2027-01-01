@@ -14,6 +14,10 @@ Mac. No account or API key is required.
 
 [Mac guide](mac/Launch.md) · [Browser workbench](docs/workbench.md) · [All docs](docs/README.md)
 
+<p align="center">
+  <img src="docs/afterkey-menu-bar.png" width="440" alt="Afterkey’s dark menu bar panel with a piano roll, Original and MIDI playback controls, and MIDI drag handles for three recent takes">
+</p>
+
 ## Setup
 
 On your development Mac, follow the setup below and use `./mac/install` for
