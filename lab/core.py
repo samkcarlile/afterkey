@@ -21,12 +21,12 @@ import psutil
 import soundfile as sf
 
 from .audio import SR, convert, crop, from_midi, match_level, midi, synth
+from .locations import cache_root, experiments, selected_store
 from .metrics import score
-from .samples import DATA as DEFAULT_DATA
 from .samples import ROOT
 
 # An isolated collection can still use the checkout's read-only instrument bank.
-DATA = Path(os.environ.get("PIANO_LAB_DATA") or DEFAULT_DATA).resolve()
+DATA = selected_store()
 
 
 def load(path):
@@ -183,6 +183,10 @@ def worker(model, jobs, config, progress):
         proc = psutil.Popen(
             [str(base / ".venv/bin/python"), str(base / "worker.py"), str(request)],
             cwd=ROOT,
+            env=dict(
+                os.environ,
+                KEYFRAME_PROBABILITIES=str(cache_root(DATA) / "probabilities"),
+            ),
             stdout=f,
             stderr=subprocess.STDOUT,
         )
@@ -322,11 +326,22 @@ def midi_result(clip, key):
         return None
 
 
+def render_path(clip, key, result=None, *, writing=False):
+    path = cache_root(DATA) / "renders" / clip["id"] / key / "piano.wav"
+    if writing:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    elif not path.is_file() and not (result or _published(clip, key) or {}).get(
+        "cached_render"
+    ):
+        return _destination(clip, key) / "piano.wav"
+    return path
+
+
 def rendered(clip, key, result):
     if not result or result.get("renderer") != _renderer():
         return False
     try:
-        info = sf.info(_destination(clip, key) / "piano.wav")
+        info = sf.info(render_path(clip, key, result))
         return info.samplerate == SR and info.frames == round(SR * clip["duration"])
     except (OSError, sf.SoundFileError):
         return False
@@ -390,9 +405,10 @@ def repair_render(clip, key):
 
 def _render(clip, result):
     dest = _destination(clip, result["id"])
-    with atomic(dest / "piano.wav") as tmp:
+    with atomic(render_path(clip, result["id"], writing=True)) as tmp:
         sf.write(tmp, synth(result["notes"], clip["duration"]), SR)
     result["renderer"] = _renderer()
+    result["cached_render"] = True
     manifest = dest / "result.json"
     if manifest.exists() and "created_ns" not in result:
         result["created_ns"] = manifest.stat().st_mtime_ns
@@ -402,7 +418,7 @@ def _render(clip, result):
 def _cached(clip, key):
     if saved := _published(clip, current_key(clip, key)):
         return saved
-    folder = DATA / "cache" / key
+    folder = cache_root(DATA) / key
     try:
         profile = load(folder / "profile.json")
         raw = _predictions(folder / "raw.json")
@@ -469,7 +485,7 @@ def _run(clips, model, config, refresh, progress):
             jobs.pop(key, None)
         else:
             audio = DATA / "clips" / clip["id"] / "input.wav"
-            pending = DATA / "cache" / key / "pending"
+            pending = cache_root(DATA) / key / "pending"
             pending.mkdir(parents=True, exist_ok=True)
             (pending / "raw.json").unlink(missing_ok=True)
             jobs[key] = (audio, pending)
@@ -504,7 +520,7 @@ def _run(clips, model, config, refresh, progress):
 def experiment(clips, configs, refs=None, refresh=False, label="run"):
     if not label.replace("-", "").replace("_", "").isalnum():
         raise ValueError("Invalid label")
-    root = DATA / "runs" / f"{datetime.now(UTC):%Y%m%dT%H%M%S%fZ}-{label}"
+    root = experiments(DATA) / "runs" / f"{datetime.now(UTC):%Y%m%dT%H%M%S%fZ}-{label}"
     root.mkdir(parents=True)
     report = {
         "label": label,

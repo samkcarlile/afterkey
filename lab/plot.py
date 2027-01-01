@@ -3,6 +3,7 @@ import soundfile as sf
 from scipy.signal import stft
 
 from .core import DATA, load
+from .locations import experiments
 from .metrics import match
 
 
@@ -16,7 +17,10 @@ def plot(clip, tracks, path, start=0, end=None):
     if not 0 <= start < end:
         raise ValueError("Invalid zoom range")
     x, sr = sf.read(
-        DATA / "clips" / clip["id"] / "input.wav",
+        (experiments(DATA) if clip["kind"] == "synthetic" else DATA)
+        / "clips"
+        / clip["id"]
+        / "input.wav",
         start=int(start * 44100),
         stop=int(end * 44100),
     )

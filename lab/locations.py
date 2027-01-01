@@ -1,0 +1,74 @@
+"""One store selection policy for the native launcher, API and CLI."""
+
+import os
+import sys
+import uuid
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parents[1] / ".lab"
+SUPPORT = Path.home() / "Library/Application Support/Keyframe"
+CACHES = Path.home() / "Library/Caches/Keyframe"
+
+
+def stable_store():
+    marker = SUPPORT / "active"
+    library = SUPPORT / "Library"
+    identity = library / "collection_id"
+    if any(path.is_symlink() or not path.is_file() for path in (marker, identity)):
+        raise ValueError("Missing Keyframe library identity")
+    expected = marker.read_text().strip()
+    if (
+        library.is_symlink()
+        or uuid.UUID(expected).hex != expected
+        or identity.read_text().strip() != expected
+    ):
+        raise ValueError("Active Keyframe library mismatch")
+    return library.resolve()
+
+
+def selected_store():
+    if explicit := os.environ.get("PIANO_LAB_DATA"):
+        return Path(explicit).resolve()
+    try:
+        (SUPPORT / "active").lstat()
+    except FileNotFoundError:
+        return LAB
+    return stable_store()
+
+
+def cache_root(store):
+    if store == (SUPPORT / "Library").resolve():
+        return CACHES
+    return store / "cache"
+
+
+def experiments(store):
+    return LAB if store == (SUPPORT / "Library").resolve() else store
+
+
+def migrate(source, activate=False):
+    from .migration import copy_library
+
+    marker = SUPPORT / "active"
+    if marker.exists() or marker.is_symlink():
+        raise ValueError("A library is already selected")
+    destination = SUPPORT / "Library"
+    if activate and not (destination / ".migration.json").is_file():
+        raise ValueError("Copy and verify the library before activation")
+    report = copy_library(source, destination)
+    if activate:
+        # Atomic, no replacement. The source is never renamed or removed.
+        import tempfile
+
+        with tempfile.NamedTemporaryFile(dir=SUPPORT, mode="w") as tmp:
+            tmp.write(report["collection_id"] + "\n")
+            tmp.flush()
+            marker.hardlink_to(tmp.name)
+    return report
+
+
+if __name__ == "__main__":
+    try:
+        print(stable_store() if "--stable" in sys.argv else selected_store())
+    except (OSError, ValueError):
+        sys.exit("Check Keyframe library selection and permissions.")

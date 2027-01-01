@@ -6,7 +6,20 @@ import SwiftUI
 final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     static func main() {
         let app = NSApplication.shared
-        let delegate = App()
+        let checkout = URL(filePath: Bundle.main.object(forInfoDictionaryKey: "Checkout") as? String
+            ?? FileManager.default.currentDirectoryPath, directoryHint: .isDirectory)
+        let store: URL
+        do {
+            store = try LibraryLocation.resolve(checkout: checkout, environment: ProcessInfo.processInfo.environment)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Couldn’t verify the Keyframe library"
+            alert.informativeText = "Check the active collection and run ./mac/doctor from the configured checkout."
+            app.activate()
+            alert.runModal()
+            return
+        }
+        let delegate = App(checkout: checkout, store: store)
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
     }
@@ -14,10 +27,15 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var status: StatusItem!
 
     private let popover = NSPopover()
-    private let checkout = URL(filePath: Bundle.main.object(forInfoDictionaryKey: "Checkout") as? String
-        ?? FileManager.default.currentDirectoryPath, directoryHint: .isDirectory)
-    private lazy var store = URL(filePath: ProcessInfo.processInfo.environment["PIANO_LAB_DATA"]
-        ?? checkout.appending(path: ".lab").path, directoryHint: .isDirectory)
+    private let checkout: URL
+    private let store: URL
+
+    private init(checkout: URL, store: URL) {
+        self.checkout = checkout
+        self.store = store
+        super.init()
+    }
+
     private lazy var controller = ServiceController(checkout: checkout, store: store)
     private lazy var client = Client(store: store, port: 18746, controller: controller)
     private var terminating = false

@@ -2,4 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 export MPLCONFIGDIR="$PWD/.lab/mpl" UV_CACHE_DIR="$PWD/.uv-cache"
+case "${1:-}" in
+  bench|fixtures) export PIANO_LAB_DATA="${PIANO_LAB_DATA:-$PWD/.lab}" ;;
+esac
 exec .venv/bin/python -m lab "$@"

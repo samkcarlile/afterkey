@@ -327,7 +327,7 @@ def test_damaged_midi_and_changed_refresh(client, tmp_path, monkeypatch, broken)
     key = wait(client, submit(client, clip))["results"]["kasper"]
     root = tmp_path / "clips" / clip["id"] / "results" / key
     original = (root / "notes.mid").read_bytes()
-    audio = (root / "piano.wav").read_bytes()
+    audio = core.render_path(clip, key).read_bytes()
     (root / "notes.mid").write_bytes(original[:18])
     path = f"/api/clips/{clip['id']}"
     assert client.get(path + "/midi/" + key).content == original

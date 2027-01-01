@@ -15,10 +15,10 @@ double-click Keyframe. Look for three staggered notes in the menu bar.
 You can also drag the installed app to the Dock for quick access.
 
 The installer builds a release bundle, verifies the staged copy’s ad hoc
-signature and replaces the installed Keyframe in one step. It leaves your
-collection in the checkout. Keep the checkout and installed dependencies
-in place. Rerun `./mac/install` after moving the checkout or changing
-FFmpeg or Node. Distribution remains deferred.
+signature and replaces the installed Keyframe in one step. It never moves recordings.
+An update from another checkout requires a verified active library.
+Keep the configured checkout and installed dependencies in place. Rerun
+`./mac/install` after moving the checkout or changing FFmpeg or Node. Distribution remains deferred.
 
 For a build without installation, use `./mac/build release` or `./mac/build`
 for debug. Both write to the same hidden `mac/.build/Keyframe.app`. Use
@@ -45,7 +45,12 @@ footer opens the selected take and the top menu opens the workbench home.
   title and proxy health for the same store. A conflict leaves the listener
   alone. Check the other instance and its PIANO_LAB_DATA, then retry.
   These checks distinguish installations and do not authenticate local processes.
-- The default store is the checkout’s ignored .lab. No browser, Vite or
+- An explicit `PIANO_LAB_DATA` takes precedence. Otherwise the app uses
+  `~/Library/Application Support/Keyframe/Library` when its collection ID
+  matches the sibling `active` marker. A broken marker stops launch. Only
+  an absent marker selects the legacy checkout’s ignored `.lab`. See
+  [library migration](../README.md) before switching checkouts.
+- No browser, Vite or
   internet connection is required for conversion once set up. If web tools
   are missing, keep using MIDI export. Owned service output is discarded.
   The lab’s normal worker logs stay in the private store.

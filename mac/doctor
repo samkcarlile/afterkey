@@ -16,7 +16,8 @@ check() {
 }
 
 writable() {
-    local dir=${PIANO_LAB_DATA:-"$PWD/.lab"}
+    local dir
+    dir=$(.venv/bin/python -B -m lab.locations) || return 1
     while [[ ! -e "$dir" && "$dir" == /* ]]; do
         dir=${dir%/*}
         [[ -n "$dir" ]] || dir=/

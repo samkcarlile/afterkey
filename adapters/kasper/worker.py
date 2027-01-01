@@ -101,13 +101,15 @@ def process(job, models, config, decoder, revision):
         key = hashlib.sha256(
             f"{revision}/{member}/{overlap}/{audio_digest}".encode()
         ).hexdigest()
-        raw = CACHE / f"{key}.npy"
+        folder = Path(os.environ.get("KEYFRAME_PROBABILITIES", CACHE))
+        folder.mkdir(parents=True, exist_ok=True)
+        raw = folder / f"{key}.npy"
         hit = raw.exists()
         if hit:
             probs = np.load(raw)
         else:
             probs = predict(models, samples, member, overlap)
-            with NamedTemporaryFile(dir=CACHE, delete=False) as tmp:
+            with NamedTemporaryFile(dir=folder, delete=False) as tmp:
                 np.save(tmp, probs)
             os.replace(tmp.name, raw)
         members.append(

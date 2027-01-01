@@ -4,6 +4,7 @@ from pathlib import Path
 
 from .audio import convert, crop, midi
 from .core import DATA, experiment, inspect, load, models, prepare, truth
+from .locations import SUPPORT, experiments, migrate
 from .plot import visualize
 from .review import disagreements, failures, summarize
 from .suite import ensure_suite, generate
@@ -77,6 +78,8 @@ def main():
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("models")
     sub.add_parser("clips")
+    for command in ["library-copy", "library-activate"]:
+        sub.add_parser(command).add_argument("source", type=Path)
     sub.add_parser("disagreements").add_argument("run", type=Path)
     stored = sub.add_parser("stored")
     stored.add_argument("ids", nargs="+")
@@ -126,6 +129,12 @@ def main():
     a = parser.parse_args()
     if a.cmd == "models":
         print(json.dumps(models(), indent=2))
+    elif a.cmd in ("library-copy", "library-activate"):
+        print("Destination", SUPPORT / "Library", flush=True)
+        try:
+            print(json.dumps(migrate(a.source, a.cmd == "library-activate")))
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     elif a.cmd == "clips":
         for p in sorted(DATA.glob("clips/*/clip.json")):
             c = load(p)
@@ -178,8 +187,10 @@ def main():
         visualize(a.case, a.start, a.end, a.other)
     elif a.cmd == "extract":
         a.out.mkdir(parents=True, exist_ok=False)
+        case = load(a.case.parent / "report.json")["cases"][a.case.name]
+        store = experiments(DATA) if case["clip"]["kind"] == "synthetic" else DATA
         convert(
-            DATA / "clips" / a.case.name / "input.wav",
+            store / "clips" / a.case.name / "input.wav",
             a.out / "excerpt.wav",
             a.start,
             a.end,

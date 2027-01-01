@@ -145,3 +145,7 @@ Reproduced truncated MIDI, stale flag saves and malformed manifests with synthet
 ### Keyframe phase 7 · Keep saved versions discoverable independently of current defaults
 
 Checked legacy manifests with missing input, changed fingerprints and no inference cache. Both clients prefer the current default, then newest saved default, then newest override. Links pin exact model IDs. Review led to pinning selections before repair. The browser disabled a missing linked version and restored playback after rebuilding a deleted synthetic render. Smoke and Swift passed, including isolated owned and attached service tests after closing the development server.
+
+### Keyframe phase 8 · Add a verified copy-only migration and shared library selection
+
+Interrupted a mixed synthetic copy and resumed it. Verified byte preservation, distinct service identity, unchanged source, edits, pending state, repeat import, reruns with evicted caches and refusal of unexpected destination contents. Independent review prompted stronger inventory checks and legacy render handling. Smoke passed. An initial combined Swift run reported one issue without captured detail. The isolated rerun and combined library and service suite passed (30 tests). No personal migration, activation or installation.

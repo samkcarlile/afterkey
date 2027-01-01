@@ -297,11 +297,10 @@ def progress(key: str):
 def audio(ident: str, key: str):
     root = directory(ident)
     clip = read_clip(root)
-    path = (
-        root / "original.wav"
-        if key == "original"
-        else checked(root / "results", key, "result.json") / "piano.wav"
-    )
+    path = root / "original.wav"
+    if key != "original":
+        checked(root / "results", key, "result.json")
+        path = core.render_path(clip, key)
     if not path.is_file() or (
         key != "original" and not core.rendered(clip, key, core.midi_result(clip, key))
     ):
