@@ -79,7 +79,7 @@ struct Panel: View {
             Button(action: choose) {
                 Label("Drop audio, paste (⌘V) or choose files", systemImage: "waveform.badge.plus")
                     .font(.headline).frame(maxWidth: .infinity)
-                    .frame(height: recent.isEmpty && pending.isEmpty ? 86 : 50)
+                    .frame(height: recent.isEmpty && pending.isEmpty ? 108 : 62.5)
                     .background(Color.accentColor.opacity(0.1), in: .rect(cornerRadius: 10))
                     .overlay {
                         RoundedRectangle(cornerRadius: 10)
@@ -90,6 +90,7 @@ struct Panel: View {
             .overlay {
                 FileDropTarget(onDrop: queue.enqueue, onClick: choose).accessibilityHidden(true)
             }
+            .padding(.bottom, 1.2)
             if let message = queue.pasteError {
                 HStack {
                     Text(message).font(.callout)
@@ -316,9 +317,7 @@ private struct RecordingRow: View {
                     if !result.audioAvailable { Text("MIDI only") }
                 }
             }.font(.caption).foregroundStyle(.secondary)
-            if row.kasper?.isHistorical == true {
-                Text("Saved version · Defaults differ").font(.caption)
-            } else if row.id == queue.reusedID { Text("Already transcribed").font(.caption) }
+            if row.id == queue.reusedID { Text("Already transcribed").font(.caption) }
             if let failure { Text(failure).font(.caption).lineLimit(2).help(failure) }
         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }
