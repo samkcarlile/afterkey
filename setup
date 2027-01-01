@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export UV_CACHE_DIR="$PWD/.uv-cache"
+for tool in uv bun ffmpeg ffprobe curl cargo git; do
+  command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
+done
+uv sync --frozen --python 3.12
+.venv/bin/python -m lab.samples
+(cd web && bun install --frozen-lockfile)
+adapters/transkun/setup.sh
+adapters/kasper/setup.sh
