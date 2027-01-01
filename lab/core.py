@@ -252,7 +252,9 @@ def _predictions(path):
         raw = load(path)
         json.dumps(raw, allow_nan=False)
         if (
-            not isinstance(raw.get("config", {}), dict)
+            not isinstance(raw.get("created_ns", 0), int)
+            or not isinstance(raw.get("requested", {}), dict)
+            or not isinstance(raw.get("config", {}), dict)
             or not isinstance(raw.get("version", ""), str)
             or not isinstance(raw.get("seconds", 0), (int, float))
         ):
@@ -335,15 +337,66 @@ def ready_result(clip, key):
     return result if rendered(clip, key, result) else None
 
 
-def mark_cached(clip, key):
-    # Preserve the workbench's most recently used order without rendering again.
-    key = current_key(clip, key)
-    with _lock("result-" + key):
-        result = ready_result(clip, key)
-        if result:
-            result["cached"] = True
-            save(_destination(clip, key) / "result.json", result)
+def default_keys(clip):
+    keys = {}
+    for model in models():
+        try:
+            keys[model] = current_key(clip, inference_key(clip, model))
+        except OSError:
+            continue  # An unavailable model/input never hides history.
+    return keys
+
+
+def history(clip):
+    """Newest first. Creation order is independent of cache hits and repairs."""
+    folder = DATA / "clips" / clip["id"] / "results"
+    keys = default_keys(clip)
+    versions = []
+    for path in folder.glob("*/result.json"):
+        key = path.parent.name
+        if not key.isalnum():
+            continue
+        try:
+            modified = path.stat().st_mtime_ns
+        except OSError:
+            continue
+        if result := midi_result(clip, key):
+            versions.append(
+                result
+                | {
+                    "created_ns": result.get("created_ns", modified),
+                    "current_default": keys.get(result["model"]) == key,
+                    "audio_available": rendered(clip, key, result),
+                    "preferred": False,
+                }
+            )
+    versions.sort(key=lambda r: (r["created_ns"], r["id"]), reverse=True)
+    for model in {r["model"] for r in versions}:
+        preferred = max(
+            (r for r in versions if r["model"] == model),
+            key=lambda r: (r["current_default"], not r.get("requested")),
+        )
+        preferred["preferred"] = True
+    return versions
+
+
+def repair_render(clip, key):
+    with _lock("worker"):
+        result = midi_result(clip, key)
+        if result and not rendered(clip, key, result):
+            _render(clip, result)
         return result
+
+
+def _render(clip, result):
+    dest = _destination(clip, result["id"])
+    with atomic(dest / "piano.wav") as tmp:
+        sf.write(tmp, synth(result["notes"], clip["duration"]), SR)
+    result["renderer"] = _renderer()
+    manifest = dest / "result.json"
+    if manifest.exists() and "created_ns" not in result:
+        result["created_ns"] = manifest.stat().st_mtime_ns
+    save(manifest, result)
 
 
 def _cached(clip, key):
@@ -368,24 +421,28 @@ def _publish(clip, result, refresh):
     result["inference_key"] = base
     dest = _destination(clip, key)
     dest.mkdir(exist_ok=True, parents=True)
-    notes = result["notes"]
-    with atomic(dest / "notes.mid") as tmp:
-        midi(notes, tmp)
-    result["midi_digest"] = digest(dest / "notes.mid")
-    previous = _published(clip, key)
+    previous = midi_result(clip, key)
+    if previous:
+        # Preserve the saved document and its provenance, including on CLI hits.
+        document = previous
+    else:
+        with atomic(dest / "notes.mid") as tmp:
+            midi(result["notes"], tmp)
+        result["midi_digest"] = digest(dest / "notes.mid")
+        result["created_ns"] = time.time_ns()
+        document = result
     failure = None
-    if refresh or not rendered(clip, key, previous) or previous["notes"] != notes:
+    if refresh or not rendered(clip, key, previous):
         try:
-            with atomic(dest / "piano.wav") as tmp:
-                sf.write(tmp, synth(notes, clip["duration"]), SR)
+            _render(clip, document)
         except Exception as exc:  # noqa: BLE001 - publish MIDI before propagating render failure
             failure = exc
-    result["renderer"] = _renderer() if failure is None else None
-    with _lock("result-" + key):
-        save(dest / "result.json", result)
-        pointer = _destination(clip, base) / "current.json"
-        if key != base or pointer.exists():
-            save(pointer, key)
+            if not previous:
+                save(dest / "result.json", result | {"renderer": None})
+    result["renderer"] = document.get("renderer")
+    pointer = _destination(clip, base) / "current.json"
+    if key != base or pointer.exists():
+        save(pointer, key)
     if failure is not None:
         error = RenderError("Audio rendering failed. MIDI is available.")
         error.result_id = key

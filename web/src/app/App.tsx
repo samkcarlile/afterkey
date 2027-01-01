@@ -51,10 +51,12 @@ import {
   exportSnapshot,
   importBatch,
   type Job,
+  linkedVersions,
   reconcile,
   recording,
   resolveResult,
   type Selection,
+  sessionLink,
 } from "@/lib/session";
 import { Transport } from "@/lib/transport";
 
@@ -65,11 +67,13 @@ const whole = (duration: number) => ({ start: 0, end: duration });
 export function App() {
   const clips = useQuery({ queryKey: ["clips"], queryFn: () => api<Clip[]>("/api/clips") });
   const specs = useQuery({ queryKey: ["models"], queryFn: () => api<Specs>("/api/models") });
-  const [selected, choose] = useState(
-    () => new URLSearchParams(location.search).get("clip") ?? localStorage.getItem("clip"),
-  );
-  const explicit = new URLSearchParams(location.search).has("clip");
-  const clip = recording(clips.data, selected, explicit);
+  const [selected, choose] = useState(() => new URLSearchParams(location.search).get("clip"));
+  const [remembered] = useState(() => localStorage.getItem("clip"));
+  const explicit = selected !== null;
+  const clip = recording(clips.data, selected ?? remembered, explicit);
+  useEffect(() => {
+    if (!explicit && clip) choose(clip.id);
+  }, [clip, explicit]);
   const input = useRef<HTMLInputElement>(null);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
@@ -77,7 +81,8 @@ export function App() {
   const [drag, dragging] = useState(false);
   const browse = () => input.current?.click();
   function select(id: string) {
-    history.replaceState(null, "", location.pathname);
+    if (id !== clip?.id)
+      history.replaceState(null, "", sessionLink(location.origin + location.pathname, id, {}));
     choose(id);
     localStorage.setItem("clip", id);
   }
@@ -216,7 +221,9 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
     refetchOnWindowFocus: false,
   });
   const { data } = detail;
-  const [picked, pick] = useState<Selection>({});
+  const [picked, pick] = useState<Selection>(() =>
+    linkedVersions(new URLSearchParams(location.search), id),
+  );
   const results: Results = useMemo(
     () =>
       Object.fromEntries(models.map((m) => [m, data && resolveResult(data.results, m, picked[m])])),
@@ -224,6 +231,14 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
   );
   const a = results.kasper?.id,
     b = results.transkun?.id;
+  useEffect(() => {
+    if (!data) return;
+    history.replaceState(
+      null,
+      "",
+      sessionLink(location.href, id, { kasper: a, transkun: b, ...picked }),
+    );
+  }, [id, data, a, b, picked]);
   const kasper = results.kasper?.notes ?? noNotes;
   const transkun = results.transkun?.notes ?? noNotes;
   const notes = useMemo(() => ({ kasper, transkun }), [kasper, transkun]);
@@ -440,6 +455,19 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
       await detail.refetch();
     } finally {
       save(false);
+    }
+  }
+  async function repair(key: string) {
+    pick((current) => ({ kasper: a ?? null, transkun: b ?? null, ...current }));
+    update("Rendering listening audio");
+    fail("");
+    try {
+      await api(`${url}/render/${key}`, { method: "POST" });
+      await detail.refetch({ throwOnError: true });
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      update("");
     }
   }
   async function run(configs: Record<string, unknown>) {
@@ -779,6 +807,12 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
               results={results}
               history={data?.results ?? []}
               onRun={run}
+              onRepair={repair}
+              missing={
+                data && !progress
+                  ? models.filter((m) => typeof picked[m] === "string" && !results[m])
+                  : []
+              }
               busy={!!progress || !ready}
               onPick={(m, r) => pick({ ...picked, [m]: r.id })}
             />

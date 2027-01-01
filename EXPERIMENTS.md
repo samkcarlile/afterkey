@@ -141,3 +141,7 @@ Check quiet voices and octave additions on personally recorded acoustic material
 ### Keyframe phase 6 · Protect edits and exact result delivery across retries and failures
 
 Reproduced truncated MIDI, stale flag saves and malformed manifests with synthetic inputs. Checked changed refresh and render failure against original MIDI and audio. Independent reviews prompted fixes for partial selection, drag identity and refresh retry. Smoke passed (16 Python, 13 Bun), 26 Swift tests passed. At 1440×900 and 950×730 inspected the synthetic roll. Loop 5s, 1/2/3 and X twice per model tracked the playhead across 4.744 → 0.423 s. Selection returned MThd. Physical drag and quit UI were not exercised.
+
+### Keyframe phase 7 · Keep saved versions discoverable independently of current defaults
+
+Checked legacy manifests with missing input, changed fingerprints and no inference cache. Both clients prefer the current default, then newest saved default, then newest override. Links pin exact model IDs. Review led to pinning selections before repair. The browser disabled a missing linked version and restored playback after rebuilding a deleted synthetic render. Smoke and Swift passed, including isolated owned and attached service tests after closing the development server.

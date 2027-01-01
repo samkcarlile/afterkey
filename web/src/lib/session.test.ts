@@ -3,9 +3,11 @@ import {
   annotationRequest,
   exportSnapshot,
   importBatch,
+  linkedVersions,
   reconcile,
   recording,
   resolveResult,
+  sessionLink,
 } from "./session";
 
 test("a partial job pins the exact returned version and preserves other selections", () => {
@@ -57,4 +59,22 @@ test("an open export keeps the chosen version through a job completion", () => {
   current.kasper = { id: "second" };
   expect(dialog).toEqual({ initial: "kasper", results: { kasper: { id: "first" } } });
   expect(exportSnapshot({}, "kasper")).toBeUndefined();
+});
+
+test("the server preference wins until an exact link pins a saved result", () => {
+  const history = [
+    { model: "kasper", id: "older", preferred: false },
+    { model: "kasper", id: "new-default", preferred: true },
+  ] as const;
+  expect(resolveResult(history, "kasper")?.id).toBe("new-default");
+  const url = sessionLink("https://example.test/?clip=abc&start=1&end=6", "abc", {
+    kasper: "older",
+    transkun: "other",
+  });
+  expect(url.searchParams.get("start")).toBe("1");
+  const picks = linkedVersions(url.searchParams, "abc");
+  expect(picks).toEqual({ kasper: "older", transkun: "other" });
+  expect(resolveResult(history, "kasper", picks.kasper)?.id).toBe("older");
+  expect(linkedVersions(url.searchParams, "different")).toEqual({});
+  expect(resolveResult(history, "kasper", "other")).toBeUndefined();
 });

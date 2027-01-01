@@ -119,3 +119,8 @@ func ownedAndAttachedServices() async throws {
     server.waitUntilExit()
     #expect(String(decoding: reader.readDataToEndOfFile(), as: UTF8.self) == "GET /api/health\n")
 }
+
+@Test func workbenchOpensSelectedResult() {
+    let saved = ServiceController.workbenchURL(port: 5173, clip: "example", kasper: "saved")
+    #expect(saved.absoluteString == "http://127.0.0.1:5173/?clip=example&kasper=saved")
+}

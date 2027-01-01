@@ -65,7 +65,7 @@ class JobQueue:
             for model, key in keys.items():
                 if ident in self.pending.get(key, {}):
                     tasks[model] = self.pending[key][ident]
-                elif cached := core.mark_cached(clip, key):
+                elif cached := core.ready_result(clip, core.current_key(clip, key)):
                     tasks[model] = Task("done", cached["id"])
                 else:
                     task = tasks[model] = Task()

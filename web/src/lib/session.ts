@@ -1,4 +1,4 @@
-import { type Flag, type Model, type Result, send } from "./music";
+import { type Flag, type Model, models, type Result, send } from "./music";
 
 // Undefined follows the library default. Null explicitly keeps a model unselected.
 export type Selection = Partial<Record<Model, string | null>>;
@@ -16,11 +16,11 @@ export function reconcile(current: Selection, returned: Job["results"]): Selecti
 }
 
 export function resolveResult<
-  T extends Pick<Result, "id" | "model"> & Partial<Pick<Result, "requested">>,
+  T extends Pick<Result, "id" | "model"> & Partial<Pick<Result, "preferred">>,
 >(history: readonly T[], model: Model, id?: string | null) {
   const list = history.filter((r) => r.model === model);
   if (id !== undefined) return list.find((r) => r.id === id);
-  return list.find((r) => Object.keys(r.requested ?? {}).length === 0) ?? list[0];
+  return list.find((r) => r.preferred) ?? list[0];
 }
 
 export function annotationRequest(items: Flag[], revision: string | null) {
@@ -56,4 +56,25 @@ export function exportSnapshot<T extends Pick<Result, "id">>(
   const initial: Model = results[preferred] ? preferred : results.kasper ? "kasper" : "transkun";
   if (!results[initial]) return undefined;
   return { initial, results: { ...results } };
+}
+
+export function linkedVersions(query: URLSearchParams, clip: string): Selection {
+  const picked: Selection = {};
+  if (query.get("clip") === clip)
+    for (const m of models) {
+      const id = query.get(m);
+      if (id !== null) picked[m] = id === "-" ? null : id;
+    }
+  return picked;
+}
+
+export function sessionLink(href: string, clip: string, picked: Selection) {
+  const url = new URL(href);
+  url.searchParams.set("clip", clip);
+  for (const m of models) {
+    const id = picked[m];
+    if (id === undefined) url.searchParams.delete(m);
+    else url.searchParams.set(m, id ?? "-");
+  }
+  return url;
 }

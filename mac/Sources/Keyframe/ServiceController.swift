@@ -64,12 +64,18 @@ actor ServiceController {
 
     func ensureReady() async throws { try await connect(.api, port: apiPort) }
 
-    func workbench(clip: String?) async throws -> URL {
+    func workbench(clip: String?, kasper: String? = nil) async throws -> URL {
         try await ensureReady()
         try await connect(.web, port: webPort)
-        let root = URL(string: "http://127.0.0.1:\(webPort)/")!
+        return Self.workbenchURL(port: webPort, clip: clip, kasper: kasper)
+    }
+
+    static func workbenchURL(port: Int, clip: String?, kasper: String?) -> URL {
+        let root = URL(string: "http://127.0.0.1:\(port)/")!
         guard let clip else { return root }
-        return root.appending(queryItems: [URLQueryItem(name: "clip", value: clip)])
+        var query = [URLQueryItem(name: "clip", value: clip)]
+        if let kasper { query.append(URLQueryItem(name: "kasper", value: kasper)) }
+        return root.appending(queryItems: query)
     }
 
     private func connect(_ kind: Kind, port: Int) async throws {

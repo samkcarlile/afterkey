@@ -6,7 +6,9 @@ private actor RecoveryService: RecordingService {
     var submissions: [String] = []
     func recents() -> [Recent] {
         [Recent(id: "published", name: "Study", duration: 6,
-                results: ["kasper": RecordingResult(id: "result", noteCount: 2, audioAvailable: true)])]
+                results: ["kasper": RecordingResult(id: "result", noteCount: 2, audioAvailable: true, currentDefault: true)]),
+         Recent(id: "earlier", name: "Study", duration: 6,
+                results: ["kasper": RecordingResult(id: "saved", noteCount: 2, audioAvailable: true, currentDefault: false)])]
     }
     func upload(_ url: URL) -> String { "new" }
     func submit(_ clip: String) -> String {
@@ -131,4 +133,22 @@ func brokenPublishedMarkerDoesNotBlockOtherRecovery() async throws {
     #expect(await service.submissions == ["waiting"])
     #expect(try await pending.load() == ["published"])
     #expect(queue.items.first?.failure != nil)
+}
+
+@MainActor @Test
+func earlierResultIsPlayableButDoesNotCompletePendingDefaultRun() async throws {
+    let store = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: store) }
+    let pending = Pending(store: store)
+    try await pending.begin("earlier")
+    let service = RecoveryService()
+    let queue = JobQueue(service: service, pending: pending)
+    queue.start()
+    await queue.finish()
+    #expect(await service.submissions == ["earlier"])
+    #expect(try await pending.load().isEmpty)
+    let saved = try #require(queue.recents.first { $0.id == "earlier" })
+    #expect(Take(saved)?.result == "saved")
+    let delivery = Delivery(client: Client(store: store, port: 18746), exports: MIDIExport(store: store))
+    #expect(delivery.selected(in: [saved])?.kasper?.id == "saved")
 }

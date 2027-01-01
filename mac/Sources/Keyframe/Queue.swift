@@ -49,7 +49,7 @@ final class JobQueue {
             do {
                 for clip in try await pending?.load() ?? [] {
                     let row = recents.first { $0.id == clip }
-                    if row?.kasper?.audioAvailable == true {
+                    if let result = row?.kasper, result.audioAvailable, !result.isHistorical {
                         do {
                             try await pending?.finish(clip)
                         } catch {

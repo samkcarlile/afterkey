@@ -57,7 +57,7 @@ def test_collection(tmp_path, monkeypatch):
         return client.get(path).json()["results"][0]
 
     result = submit({})
-    assert submit({})["cached"] and len(calls) == 1
+    assert submit({}) == result and len(calls) == 1
     assert submit({"onset_threshold": 0.3})["id"] != result["id"] and len(calls) == 2
     assert client.get(path + "/audio/" + result["id"]).content[:4] == b"RIFF"
     body = client.get(path + "/midi/" + result["id"] + "?start=0.3&end=0.5").content

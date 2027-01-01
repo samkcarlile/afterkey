@@ -14,6 +14,8 @@ export type Result = {
   id: string;
   model: Model;
   notes: Note[];
+  preferred: boolean;
+  current_default: boolean;
   audio_available: boolean;
   seconds: number;
   peak_worker_rss_mb: number;

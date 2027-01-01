@@ -89,14 +89,14 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
-    private func openWorkbench(_ clip: String?) {
+    private func openWorkbench(_ row: Recent?) {
         guard !opening else { return }
         opening = true
         popover.performClose(nil)
         Task {
             defer { opening = false }
             do {
-                let url = try await controller.workbench(clip: clip)
+                let url = try await controller.workbench(clip: row?.id, kasper: row?.kasper?.id)
                 guard !terminating else { return }
                 guard NSWorkspace.shared.open(url) else {
                     throw ServiceError(message: "Check your default browser.")

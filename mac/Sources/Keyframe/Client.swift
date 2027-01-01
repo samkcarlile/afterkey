@@ -4,6 +4,9 @@ struct RecordingResult: Decodable, Sendable {
     let id: String
     let noteCount: Int
     let audioAvailable: Bool
+    // Older services returned only the current default.
+    private(set) var currentDefault: Bool? = nil
+    var isHistorical: Bool { currentDefault == false }
 }
 
 struct Recent: Decodable, Identifiable, Sendable {

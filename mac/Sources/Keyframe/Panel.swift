@@ -5,7 +5,7 @@ struct Panel: View {
     let audition: Audition
     let delivery: Delivery
     let choose: () -> Void
-    let workbench: (String?) -> Void
+    let workbench: (Recent?) -> Void
     let diagnostics: () -> Void
 
     var body: some View {
@@ -80,7 +80,7 @@ struct Panel: View {
                         ForEach(recent) { row in
                             RecordingRow(row: row, queue: queue, audition: audition, delivery: delivery,
                                          selected: delivery.selected(in: recent)?.id == row.id,
-                                         workbench: { workbench(row.id) })
+                                         workbench: { workbench(row) })
                                 .id(row.kasper?.id)
                                 .id(row.id)
                             Divider()
@@ -94,7 +94,7 @@ struct Panel: View {
             HStack {
                 Text("Kasper Ensemble").fontWeight(.medium)
                 Spacer()
-                Button { workbench(delivery.selected(in: recent)?.id) } label: {
+                Button { workbench(delivery.selected(in: recent)) } label: {
                     Label("Open Workbench", systemImage: "arrow.up.right")
                 }.buttonStyle(.link)
             }.font(.caption).foregroundStyle(.secondary)
@@ -181,7 +181,10 @@ private struct RecordingRow: View {
                     Button("Save As…") { delivery.save(row) }
                     Button("Reveal MIDI in Finder") { delivery.reveal(row) }
                     Button("Open in Workbench", action: workbench)
-                    if row.kasper?.audioAvailable == false {
+                    if row.kasper?.isHistorical == true {
+                        Divider()
+                        Button("Transcribe with current defaults") { queue.run(row) }
+                    } else if row.kasper?.audioAvailable == false {
                         Divider()
                         Button("Retry render") { queue.run(row) }
                     }
@@ -227,7 +230,9 @@ private struct RecordingRow: View {
                     if !result.audioAvailable { Text("MIDI only") }
                 }
             }.font(.caption).foregroundStyle(.secondary)
-            if row.id == queue.reusedID { Text("Already transcribed").font(.caption) }
+            if row.kasper?.isHistorical == true {
+                Text("Saved version · Defaults differ").font(.caption)
+            } else if row.id == queue.reusedID { Text("Already transcribed").font(.caption) }
             if let failure { Text(failure).font(.caption).lineLimit(2).help(failure) }
         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }

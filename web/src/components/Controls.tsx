@@ -101,7 +101,7 @@ export function Export({
             (m) =>
               results[m] && (
                 <option key={m} value={m}>
-                  {labels[m]} · {String(results[m].config?.checkpoint)}
+                  {labels[m]} · {configLabel(results[m])} · {results[m].id.slice(0, 6)}
                 </option>
               ),
           )}
@@ -133,7 +133,13 @@ function configLabel(r: Result) {
     if (key === "interval_bias") return [`bias ${Number(value) > 0 ? "+" : ""}${value}`];
     return [`${key.replaceAll("_", " ")} ${value}`];
   });
-  return [r.config?.checkpoint, ...changes].join(" · ");
+  return [
+    r.current_default ? "Current default" : "Saved",
+    r.config?.checkpoint ?? r.requested?.checkpoint,
+    ...changes,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function ModelPanel({
@@ -142,12 +148,16 @@ export function ModelPanel({
   history,
   onPick,
   onRun,
+  onRepair,
+  missing,
   busy,
 }: {
   results: Results;
   specs: Specs;
   history: Result[];
   onPick: (m: Model, r: Result) => void;
+  onRepair: (id: string) => void;
+  missing: Model[];
   onRun: (body: Record<string, unknown>) => void;
   busy: boolean;
 }) {
@@ -193,6 +203,7 @@ export function ModelPanel({
                 Run
               </Button>
             </div>
+            {missing.includes(m) && <p role="alert">Linked {labels[m]} version unavailable</p>}
             {list.length > 0 && (
               <select
                 aria-label={`${labels[m]} result`}
@@ -210,16 +221,26 @@ export function ModelPanel({
                 {list.map((a) => (
                   <option key={a.id} value={a.id}>
                     {configLabel(a)}
-                    {list.some((item) => a !== item && configLabel(a) === configLabel(item))
-                      ? ` · ${a.id.slice(0, 6)}`
-                      : ""}
+                    {list.length > 1 ? ` · ${a.id.slice(0, 6)}` : ""}
                   </option>
                 ))}
               </select>
             )}
             {r ? (
               <>
-                {!r.audio_available && <small>Listening audio unavailable · MIDI ready</small>}
+                {!r.audio_available && (
+                  <div className="row">
+                    <small>MIDI only</small>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      isDisabled={busy}
+                      onPress={() => onRepair(r.id)}
+                    >
+                      Rebuild audio
+                    </Button>
+                  </div>
+                )}
                 <div className="stats">
                   <div>
                     <b>{r.notes.length}</b>Notes
@@ -251,7 +272,7 @@ export function ModelPanel({
                 Current result · {results[target].version?.slice(0, 13) ?? "unknown"}
               </summary>
               <pre>
-                {`${results[target].version}\n${JSON.stringify(results[target].config, null, 2)}`}
+                {`${results[target].version ?? "Unknown version"}\n${JSON.stringify(results[target].config ?? {}, null, 2)}`}
               </pre>
             </details>
           )}

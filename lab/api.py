@@ -146,21 +146,17 @@ def recents():
         rows.append((last, clip))
 
     summaries = []
-    available = models()
     for last, clip in sorted(rows, key=lambda row: -row[0])[:10]:
-        results = {}
-        for model in available:
-            try:
-                key = core.current_key(clip, core.inference_key(clip, model, {}))
-            except OSError:
-                continue
-            result = core.midi_result(clip, key)
-            if result:
-                results[model] = {
-                    "id": key,
-                    "note_count": len(result["notes"]),
-                    "audio_available": core.rendered(clip, key, result),
-                }
+        results = {
+            r["model"]: {
+                "id": r["id"],
+                "note_count": len(r["notes"]),
+                "audio_available": r["audio_available"],
+                "current_default": r["current_default"],
+            }
+            for r in core.history(clip)
+            if r["preferred"]
+        }
         summaries.append(
             {
                 "id": clip["id"],
@@ -238,14 +234,21 @@ def read_annotations(root):
 def detail(ident: str):
     root = directory(ident)
     clip = read_clip(root)
-    results = []
-    for _, folder in newest(root, "results/*/result.json"):
-        key = folder.name
-        if key.isalnum() and (result := core.midi_result(clip, key)):
-            results.append(
-                result | {"audio_available": core.rendered(clip, key, result)}
-            )
-    return clip | read_annotations(root) | {"results": results}
+    return clip | read_annotations(root) | {"results": core.history(clip)}
+
+
+@app.post("/api/clips/{ident}/render/{key}")
+def repair(ident: str, key: str):
+    root = directory(ident)
+    checked(root / "results", key, "result.json")
+    clip = read_clip(root)
+    try:
+        result = core.repair_render(clip, key)
+    except Exception as exc:
+        raise HTTPException(503, "Unable to render listening audio") from exc
+    if not result:
+        raise HTTPException(404, "Unknown result")
+    return {"id": key}
 
 
 @app.put("/api/clips/{ident}/annotations")

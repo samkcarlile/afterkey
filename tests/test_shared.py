@@ -157,6 +157,7 @@ def test_repair_retry_and_settings(client, tmp_path, monkeypatch):
             "id": key,
             "note_count": 1,
             "audio_available": False,
+            "current_default": True,
         }
         midi = client.get(path + "/midi/" + key).content
         assert midi.startswith(b"MThd")
@@ -180,7 +181,10 @@ def test_repair_retry_and_settings(client, tmp_path, monkeypatch):
     assert client.get("/api/recents").json()[0]["results"]["kasper"]["id"] == key
     hit = client.get("/api/jobs/" + submit(client, clip)).json()
     assert hit["stage"] == hit["status"] == "done"
-    assert client.get(path).json()["results"][0]["id"] == key
+    assert (
+        next(r for r in client.get(path).json()["results"] if r["preferred"])["id"]
+        == key
+    )
     assert len(calls) == 3
     monkeypatch.setattr(core, "_fingerprint", lambda model: "new revision")
     assert wait(client, submit(client, clip))["results"]["kasper"] != key
@@ -309,6 +313,7 @@ def test_actual_models(client):
             "id": key,
             "note_count": len(result["notes"]),
             "audio_available": True,
+            "current_default": True,
         }
         assert client.get(path + "/midi/" + key).content.startswith(b"MThd")
         assert client.get(path + "/audio/" + key).content.startswith(b"RIFF")
