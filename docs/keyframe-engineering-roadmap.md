@@ -24,7 +24,7 @@ The layouts below illustrate ownership. Choose the simplest design that meets th
 | 6 | Correct results and recoverable failures | Implemented · smoke, Swift and browser checks |
 | 7 | Durable transcription history | Implemented · legacy history and exact-link checks |
 | 8 | A library independent of the checkout | Implemented · isolated migration and service checks |
-| 9 | Clear Python backend responsibilities | Pending |
+| 9 | Clear Python backend responsibilities | Implemented · concurrency tests and eight baseline comparisons |
 | 10 | Predictable Mac app lifecycle and delivery | Pending |
 | 11 | Independently testable workbench workflows | Pending |
 | 12 | Consistent model adapters and diagnostics | Pending |

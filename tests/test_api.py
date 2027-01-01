@@ -6,13 +6,12 @@ import numpy as np
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from lab import api, core
+from lab import api, core, pipeline, store
 from lab.audio import SR, note
 
 
 def test_collection(tmp_path, monkeypatch):
-    monkeypatch.setattr(core, "DATA", tmp_path)
-    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(store, "DATA", tmp_path)
     calls = []
 
     def stub(model, jobs, config, progress):
@@ -29,7 +28,7 @@ def test_collection(tmp_path, monkeypatch):
             )
         return {"peak_worker_rss_mb": 1}
 
-    monkeypatch.setattr(core, "worker", stub)
+    monkeypatch.setattr(pipeline, "worker", stub)
     client = TestClient(api.app)
     assert (
         client.get("/api/clips", headers={"origin": "https://example.com"}).status_code
@@ -83,8 +82,7 @@ def test_collection(tmp_path, monkeypatch):
 def test_flag_conflicts_and_unreadable_annotations(tmp_path, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
 
-    monkeypatch.setattr(core, "DATA", tmp_path)
-    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(store, "DATA", tmp_path)
     root = tmp_path / "clips" / "take"
     root.mkdir(parents=True)
     core.save(
@@ -124,8 +122,7 @@ def test_flag_conflicts_and_unreadable_annotations(tmp_path, monkeypatch):
 
 
 def test_broken_items_are_isolated(tmp_path, monkeypatch):
-    monkeypatch.setattr(core, "DATA", tmp_path)
-    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(store, "DATA", tmp_path)
     client = TestClient(api.app)
     assert client.post("/api/clips", files={"file": ("bad", b"bad")}).status_code == 422
     buf = io.BytesIO()

@@ -4,14 +4,14 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from lab import core, locations, migration
+from lab import core, locations, migration, store
 from lab.audio import SR, midi, note
 
 
 @pytest.fixture
 def mixed(tmp_path, monkeypatch):
     source = tmp_path / "legacy"
-    monkeypatch.setattr(core, "DATA", source)
+    monkeypatch.setattr(store, "DATA", source)
     monkeypatch.setattr(locations, "SUPPORT", tmp_path / "support")
     monkeypatch.setattr(locations, "CACHES", tmp_path / "caches")
     monkeypatch.delenv("PIANO_LAB_DATA", raising=False)
@@ -79,7 +79,7 @@ def test_copy_verify_resume_and_activate(mixed, monkeypatch):
     assert core.load(root / "annotations.json") == [{"text": "keep this"}]
     assert core.load(root / "results/old/current.json") == "old"
     assert (root / "results/old/notes.mid").read_bytes().startswith(b"MThd")
-    monkeypatch.setattr(core, "DATA", dest)
+    monkeypatch.setattr(store, "DATA", dest)
     assert core.prepare(source / "sources" / clip["source"]) == clip
     assert core.history(clip)[0]["id"] == "old"
 

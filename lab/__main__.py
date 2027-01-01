@@ -6,6 +6,7 @@ from .audio import convert, crop, midi
 from .core import DATA, experiment, inspect, load, models, prepare, truth
 from .locations import SUPPORT, experiments, migrate
 from .plot import visualize
+from .recordings import read_manifest, recordings
 from .review import disagreements, failures, summarize
 from .suite import ensure_suite, generate
 
@@ -136,8 +137,7 @@ def main():
         except (OSError, ValueError) as error:
             parser.error(str(error))
     elif a.cmd == "clips":
-        for p in sorted(DATA.glob("clips/*/clip.json")):
-            c = load(p)
+        for _, c in recordings():
             print(
                 json.dumps(
                     {k: c[k] for k in ["id", "name", "kind", "start", "duration"]}
@@ -146,7 +146,7 @@ def main():
     elif a.cmd == "stored":
         if any(not k.isalnum() for k in a.ids) or set(a.config) - models().keys():
             parser.error("Unknown clip ID or model")
-        clips = [load(DATA / "clips" / k / "clip.json") for k in a.ids]
+        clips = [read_manifest(DATA / "clips" / k) for k in a.ids]
         if len({c["kind"] for c in clips}) != 1:
             parser.error("Keep personal and synthetic runs separate")
         experiment(clips, {m: a.config.get(m, {}) for m in models()}, label=a.label)

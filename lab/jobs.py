@@ -5,7 +5,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from threading import Lock
 
-from . import core
+from .pipeline import run
+from .results import RenderError, current_key, ready_result
+from .workers import inference_key
 
 
 @dataclass
@@ -54,7 +56,7 @@ class JobQueue:
                 return snapshot(self.jobs[job])
 
     def submit(self, clip, configs):
-        keys = {m: core.inference_key(clip, m, c) for m, c in configs.items()}
+        keys = {m: inference_key(clip, m, c) for m, c in configs.items()}
         ident = clip["id"]
         request = (ident, frozenset(keys.items()))
         with self.lock:
@@ -65,7 +67,7 @@ class JobQueue:
             for model, key in keys.items():
                 if ident in self.pending.get(key, {}):
                     tasks[model] = self.pending[key][ident]
-                elif cached := core.ready_result(clip, core.current_key(clip, key)):
+                elif cached := ready_result(clip, current_key(clip, key)):
                     tasks[model] = Task("done", cached["id"])
                 else:
                     task = tasks[model] = Task()
@@ -91,9 +93,9 @@ class JobQueue:
             if not task.running:
                 return  # A shared prediction already failed.
         try:
-            [result] = core.run([clip], model, config, progress=progress)
+            [result] = run([clip], model, config, progress=progress)
             stage, result_id = "done", result["id"]
-        except core.RenderError as exc:
+        except RenderError as exc:
             stage, result_id = "error", exc.result_id
         except Exception:  # noqa: BLE001 - fail the job and release reservations
             stage, result_id = "error", None

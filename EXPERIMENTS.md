@@ -149,3 +149,7 @@ Checked legacy manifests with missing input, changed fingerprints and no inferen
 ### Keyframe phase 8 · Add a verified copy-only migration and shared library selection
 
 Interrupted a mixed synthetic copy and resumed it. Verified byte preservation, distinct service identity, unchanged source, edits, pending state, repeat import, reruns with evicted caches and refusal of unexpected destination contents. Independent review prompted stronger inventory checks and legacy render handling. Smoke passed. An initial combined Swift run reported one issue without captured detail. The isolated rerun and combined library and service suite passed (30 tests). No personal migration, activation or installation.
+
+### Keyframe phase 9 · Separate storage, workers, publication and experiment reporting
+
+The public lab.core facade and HTTP jobs use one pipeline. Synthetic CLI and queue requests shared one inference, invalid output released reservations, and cached reruns preserved files and timestamps. Independent review reproduced distinct versions collapsing in a batch with identical PCM. A per-recording lookup fixed both batch orders. Smoke passed and the expanded Python suite passed 29 tests. An isolated default bench matched every curated baselines/v1 metric for both adapters on all four conditions.

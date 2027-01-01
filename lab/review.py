@@ -2,8 +2,8 @@
 
 from collections import defaultdict
 
-from .core import load
 from .metrics import counts, match, score
+from .store import load
 
 
 def summarize(root, combine=False):

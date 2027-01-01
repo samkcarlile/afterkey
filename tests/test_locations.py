@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from lab import core, locations
+from lab import core, locations, pipeline, store
 from lab.audio import SR, note
 
 
@@ -16,7 +16,7 @@ def test_offline_switch_and_reuse(monkeypatch, tmp_path):
     monkeypatch.setattr(locations, "SUPPORT", support)
     monkeypatch.setattr(locations, "CACHES", cache)
     monkeypatch.setattr(locations, "LAB", source)
-    monkeypatch.setattr(core, "DATA", source)
+    monkeypatch.setattr(store, "DATA", source)
     fixture = tmp_path / "fixture.wav"
     sf.write(fixture, np.zeros(SR), SR)
     clip = core.prepare(fixture)
@@ -31,7 +31,7 @@ def test_offline_switch_and_reuse(monkeypatch, tmp_path):
             )
         return {}
 
-    monkeypatch.setattr(core, "worker", worker)
+    monkeypatch.setattr(pipeline, "worker", worker)
     [before] = core.run([clip], "kasper")
     midi = source / "clips" / clip["id"] / "results" / before["id"] / "notes.mid"
     original = midi.read_bytes()
@@ -45,9 +45,9 @@ def test_offline_switch_and_reuse(monkeypatch, tmp_path):
     assert (library / midi.relative_to(source)).read_bytes() == original
     assert locations.experiments(library) == source
     assert locations.cache_root(library) == cache
-    monkeypatch.setattr(core, "DATA", library)
+    monkeypatch.setattr(store, "DATA", library)
     monkeypatch.setattr(
-        core, "worker", lambda *args: pytest.fail("unexpected inference")
+        pipeline, "worker", lambda *args: pytest.fail("unexpected inference")
     )
     assert core.prepare(fixture) == clip
     [after] = core.run([clip], "kasper")

@@ -9,7 +9,7 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from .core import digest, load
+from .store import digest, load
 
 
 def _checked(path):

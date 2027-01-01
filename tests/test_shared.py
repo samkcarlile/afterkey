@@ -12,14 +12,13 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from lab import api, core
+from lab import api, core, pipeline, results, store, workers
 from lab.audio import SR, note
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(core, "DATA", tmp_path)
-    monkeypatch.setattr(api, "DATA", tmp_path)
+    monkeypatch.setattr(store, "DATA", tmp_path)
     with TestClient(api.app) as client:
         yield client
 
@@ -86,7 +85,7 @@ def test_duplicate_submissions(client, monkeypatch):
         barrier.wait(5)
         return submit(client, clip)
 
-    monkeypatch.setattr(core, "worker", blocked)
+    monkeypatch.setattr(pipeline, "worker", blocked)
     clip = upload(client)
     try:
         with ThreadPoolExecutor(2) as pool:
@@ -109,7 +108,7 @@ def test_mixed_requests(client, monkeypatch):
         assert release.wait(10)
         return predict(model, *args)
 
-    monkeypatch.setattr(core, "worker", blocked)
+    monkeypatch.setattr(pipeline, "worker", blocked)
     clip = upload(client)
     browser = submit(client, clip, {"kasper": {}, "transkun": {}})
     try:
@@ -137,7 +136,7 @@ def test_repair_retry_and_settings(client, tmp_path, monkeypatch):
             raise RuntimeError(f"Private error at {tmp_path}")
         return predict(model, *args)
 
-    monkeypatch.setattr(core, "worker", flaky)
+    monkeypatch.setattr(pipeline, "worker", flaky)
     clip = upload(client)
     path = f"/api/clips/{clip['id']}"
     failed = wait(client, submit(client, clip))
@@ -148,7 +147,7 @@ def test_repair_retry_and_settings(client, tmp_path, monkeypatch):
         def no_audio(*args):
             raise RuntimeError("renderer unavailable")
 
-        patch.setattr(core, "synth", no_audio)
+        patch.setattr(results, "synth", no_audio)
         partial = wait(client, submit(client, clip))
         assert partial["status"] == "error"
         key = partial["results"]["kasper"]
@@ -186,7 +185,7 @@ def test_repair_retry_and_settings(client, tmp_path, monkeypatch):
         == key
     )
     assert len(calls) == 3
-    monkeypatch.setattr(core, "_fingerprint", lambda model: "new revision")
+    monkeypatch.setattr(workers, "fingerprint_model", lambda model: "new revision")
     assert wait(client, submit(client, clip))["results"]["kasper"] != key
     assert len(calls) == 4
 
@@ -198,7 +197,7 @@ def test_concurrent_import_and_metadata(client, monkeypatch):
         calls.append(args[0])
         return predict(*args)
 
-    monkeypatch.setattr(core, "worker", counted)
+    monkeypatch.setattr(pipeline, "worker", counted)
     with ThreadPoolExecutor(2) as pool:
         a, b = pool.map(lambda name: upload(client, name), ["first.wav", "second.wav"])
     assert a == b
@@ -221,7 +220,7 @@ def test_concurrent_import_and_metadata(client, monkeypatch):
 
 
 def test_legacy_recents(client, tmp_path, monkeypatch):
-    monkeypatch.setattr(core, "worker", predict)
+    monkeypatch.setattr(pipeline, "worker", predict)
     source = tmp_path / "fixture.wav"
     source.write_bytes(recording())
     for options in [{}, {"end": 0.5}, {"start": 0.2}, {"kind": "synthetic"}]:
@@ -246,7 +245,7 @@ def test_legacy_recents(client, tmp_path, monkeypatch):
 
 
 def test_renamed_after_restart(client, tmp_path, monkeypatch):
-    monkeypatch.setattr(core, "worker", predict)
+    monkeypatch.setattr(pipeline, "worker", predict)
     health = client.get("/api/health").json()
     assert health == {
         "service": "keyframe",
@@ -261,14 +260,14 @@ def test_renamed_after_restart(client, tmp_path, monkeypatch):
     code = """
 import json, sys
 from fastapi.testclient import TestClient
-from lab import api, core
+from lab import store, workers, pipeline, results, api, core
 
 def unexpected(*args):
     calls.append(1)
     raise AssertionError("unexpected worker")
 
 calls = []
-core.worker = unexpected
+pipeline.worker = unexpected
 with TestClient(api.app) as client:
     clip = client.post("/api/clips", files={"file": ("renamed.wav", sys.stdin.buffer.read())}).json()
     job = client.post("/api/clips/" + clip["id"] + "/run", json={"configs":{"kasper":{}}}).json()["job"]
@@ -322,7 +321,7 @@ def test_actual_models(client):
 
 @pytest.mark.parametrize("broken", [True, False])
 def test_damaged_midi_and_changed_refresh(client, tmp_path, monkeypatch, broken):
-    monkeypatch.setattr(core, "worker", predict)
+    monkeypatch.setattr(pipeline, "worker", predict)
     clip = upload(client)
     key = wait(client, submit(client, clip))["results"]["kasper"]
     root = tmp_path / "clips" / clip["id"] / "results" / key
@@ -340,10 +339,10 @@ def test_damaged_midi_and_changed_refresh(client, tmp_path, monkeypatch, broken)
             core.save(folder / "raw.json", raw)
         return stats
 
-    monkeypatch.setattr(core, "worker", changed)
+    monkeypatch.setattr(pipeline, "worker", changed)
     if broken:
         with monkeypatch.context() as patch:
-            patch.setattr(core, "synth", lambda *args: 1 / 0)
+            patch.setattr(results, "synth", lambda *args: 1 / 0)
             with pytest.raises(core.RenderError) as error:
                 core.run([clip], "kasper", refresh=True)
             other = error.value.result_id

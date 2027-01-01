@@ -7,17 +7,16 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from lab import api, core
+from lab import api, core, pipeline, results, store, workers
 from lab.audio import SR, midi, note
 
 
 @pytest.fixture
 def library(tmp_path, monkeypatch):
-    monkeypatch.setattr(core, "DATA", tmp_path)
-    monkeypatch.setattr(api, "DATA", tmp_path)
-    monkeypatch.setattr(core, "_fingerprint", lambda model: "today")
+    monkeypatch.setattr(store, "DATA", tmp_path)
+    monkeypatch.setattr(workers, "fingerprint_model", lambda model: "today")
     monkeypatch.setattr(
-        core, "worker", lambda *args: pytest.fail("unexpected inference")
+        pipeline, "worker", lambda *args: pytest.fail("unexpected inference")
     )
     source = tmp_path / "silence.wav"
     sf.write(source, np.zeros(SR), SR)
@@ -30,7 +29,7 @@ def legacy(clip, version, pitch, overrides=None):
     """Write the pre-history format with no inference_key or MIDI checksum."""
     requested = overrides or {}
     key = core.inference_key(clip, "kasper", requested, fingerprint=version)
-    folder = core.DATA / "clips" / clip["id"] / "results" / key
+    folder = store.DATA / "clips" / clip["id"] / "results" / key
     folder.mkdir(parents=True)
     notes = [note(pitch, 0.1, 0.5)]
     midi(notes, folder / "notes.mid")
@@ -81,14 +80,14 @@ def test_changed_defaults_and_empty_cache(library, monkeypatch):
     assert len(set(exports.values())) == 3
 
     # Switching back to old software makes the oldest saved default current again.
-    monkeypatch.setattr(core, "_fingerprint", lambda model: "old")
+    monkeypatch.setattr(workers, "fingerprint_model", lambda model: "old")
     assert_preferred(client, clip, first, True)
-    monkeypatch.setattr(core, "_fingerprint", lambda model: "today")
+    monkeypatch.setattr(workers, "fingerprint_model", lambda model: "today")
     today = legacy(clip, "today", 63)
     assert_preferred(client, clip, today, True)
     for key, data in exports.items():
         assert client.get(path + key).content == data
-    assert not (core.DATA / "cache").exists()
+    assert not (store.DATA / "cache").exists()
 
 
 def test_override_only_and_missing_input(library):
@@ -96,7 +95,7 @@ def test_override_only_and_missing_input(library):
     legacy(clip, "today", 60, {"onset_threshold": 0.3})
     latest = legacy(clip, "today", 61, {"onset_threshold": 0.4})
     assert_preferred(client, clip, latest, False)
-    (core.DATA / "clips" / clip["id"] / "input.wav").unlink()
+    (store.DATA / "clips" / clip["id"] / "input.wav").unlink()
     assert_preferred(client, clip, latest, False)
 
 
@@ -107,7 +106,7 @@ def test_repair_legacy_audio_preserves_order_and_exact_midi(library, monkeypatch
     before = assert_preferred(client, clip, latest, False)
     url = "/api/clips/" + clip["id"]
     exported = client.get(f"{url}/midi/{old}").raise_for_status().content
-    monkeypatch.setattr(core, "synth", lambda notes, duration: np.zeros(SR))
+    monkeypatch.setattr(results, "synth", lambda notes, duration: np.zeros(SR))
     assert client.post(f"{url}/render/{old}").raise_for_status().json() == {"id": old}
     assert client.get(f"{url}/audio/{old}").content.startswith(b"RIFF")
     after = assert_preferred(client, clip, latest, False)
@@ -123,3 +122,13 @@ def test_repair_legacy_audio_preserves_order_and_exact_midi(library, monkeypatch
         assert after[old][field] == before[old][field]
     assert client.get(f"{url}/midi/{old}").content == exported
     assert client.post(f"{url}/render/missing").status_code == 404
+
+
+def test_report_can_reuse_legacy_notes_without_profile(library):
+    _, clip = library
+    key = legacy(clip, "today", 60)
+    run = core.experiment([clip], {"kasper": {}})
+    entry = core.load(run / "report.json")["cases"][clip["id"]]["models"]["kasper"]
+    assert entry["id"] == key and entry["cached"]
+    assert entry["batch_wall_s"] is None
+    assert (run / clip["id"] / "kasper.mid").read_bytes().startswith(b"MThd")
