@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct MIDIDrag: NSViewRepresentable {
-    let url: URL
+    let file: PreparedMIDI
     let beforeDrag: () -> Void
     let onMissing: () -> Void
 
@@ -11,19 +11,19 @@ struct MIDIDrag: NSViewRepresentable {
     }
 
     func updateNSView(_ view: MIDIHandle, context: Context) {
-        view.url = url
+        view.file = file
         view.beforeDrag = beforeDrag
         view.onMissing = onMissing
-        view.toolTip = "Drag \(url.lastPathComponent) to Finder or your DAW"
+        view.toolTip = "Drag \(file.url.lastPathComponent) to Finder or your DAW"
         view.setAccessibilityElement(true)
         view.setAccessibilityRole(.handle)
-        view.setAccessibilityLabel("Drag \(url.lastPathComponent)")
+        view.setAccessibilityLabel("Drag \(file.url.lastPathComponent)")
         view.setAccessibilityHelp("Use the recording menu to save a copy with the keyboard.")
     }
 }
 
 final class MIDIHandle: NSView, NSDraggingSource {
-    var url: URL?
+    var file: PreparedMIDI?
     var beforeDrag: (() -> Void)?
     var onMissing: (() -> Void)?
     private var pressedURL: URL?
@@ -53,13 +53,13 @@ final class MIDIHandle: NSView, NSDraggingSource {
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { pressedURL = url }
+    override func mouseDown(with event: NSEvent) { pressedURL = file?.url }
     override func mouseUp(with event: NSEvent) { pressedURL = nil }
 
     override func mouseDragged(with event: NSEvent) {
         guard let pressedURL else { return }
         self.pressedURL = nil
-        guard pressedURL == url, let item = draggingItem() else { return }
+        guard pressedURL == file?.url, let item = draggingItem() else { return }
         let point = convert(event.locationInWindow, from: nil)
         let frame = NSRect(x: point.x - 16, y: point.y - 16, width: 32, height: 32)
         item.setDraggingFrame(frame, contents: NSWorkspace.shared.icon(forFile: pressedURL.path))
@@ -68,12 +68,7 @@ final class MIDIHandle: NSView, NSDraggingSource {
     }
 
     func draggingItem() -> NSDraggingItem? {
-        let files = FileManager.default
-        guard let url, url.isFileURL,
-              let attributes = try? files.attributesOfItem(atPath: url.path),
-              attributes[.type] as? FileAttributeType == .typeRegular,
-              let size = attributes[.size] as? Int, size > 0,
-              files.isReadableFile(atPath: url.path) else {
+        guard let file, let url = try? file.currentURL() else {
             onMissing?()
             return nil
         }

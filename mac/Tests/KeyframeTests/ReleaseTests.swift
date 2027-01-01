@@ -82,7 +82,7 @@ func releaseConversion() async throws {
         let file = try await delivery.prepare(row)
         let saved = root.appending(path: row.id == clip ? "A/expected.mid" : "B/expected.mid")
         try await exports.save(file) { _ in saved }
-        #expect(try Data(contentsOf: saved) == Data(contentsOf: file))
+        #expect(try Data(contentsOf: saved) == Data(contentsOf: file.url))
     }
     let raw = store.appending(path: "cache/\(result.id)/raw.json")
     let stamp = try #require(try raw.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
@@ -105,7 +105,7 @@ func releaseConversion() async throws {
     await #expect(throws: ServiceError.self) { try await unavailable.workbench(clip: clip) }
     await unavailable.shutdown()
     let redelivered = try await Delivery(client: next, exports: exports).prepare(study)
-    #expect(try Data(contentsOf: redelivered) == bytes)
+    #expect(try Data(contentsOf: redelivered.url) == bytes)
     let link = try await second.workbench(clip: clip)
     #expect(link.absoluteString == "http://127.0.0.1:5173/?clip=\(clip)")
     try link.absoluteString.write(to: root.appending(path: "link"), atomically: true, encoding: .utf8)
@@ -114,4 +114,21 @@ func releaseConversion() async throws {
         try await Task.sleep(for: .milliseconds(250))
     }
     await second.shutdown()
+}
+
+@MainActor @Test
+func brokenPublishedMarkerDoesNotBlockOtherRecovery() async throws {
+    let store = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: store) }
+    try FileManager.default.createDirectory(at: store.appending(path: "keyframe-pending/published"),
+                                            withIntermediateDirectories: true)
+    let pending = Pending(store: store)
+    try await pending.begin("waiting")
+    let service = RecoveryService()
+    let queue = JobQueue(service: service, pending: pending)
+    queue.start()
+    await queue.finish()
+    #expect(await service.submissions == ["waiting"])
+    #expect(try await pending.load() == ["published"])
+    #expect(queue.items.first?.failure != nil)
 }

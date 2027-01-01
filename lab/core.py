@@ -3,11 +3,13 @@
 import fcntl
 import hashlib
 import json
+import math
 import os
 import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from contextlib import contextmanager
@@ -115,6 +117,8 @@ def _prepare(path, sha, start, end, kind, name):
     audio = folder / "input.wav"
     original = folder / "original.wav"
     clip = load(manifest) if manifest.exists() else None
+    if manifest.exists() and (not isinstance(clip, dict) or clip.get("id") != ident):
+        raise ValueError("Recording identity mismatch")
     if clip and audio.exists():
         if clip.get("playback_lufs") != -24 or not original.exists():
             x, _ = sf.read(audio)
@@ -246,34 +250,74 @@ def _destination(clip, key):
 def _predictions(path):
     try:
         raw = load(path)
+        json.dumps(raw, allow_nan=False)
+        if (
+            not isinstance(raw.get("config", {}), dict)
+            or not isinstance(raw.get("version", ""), str)
+            or not isinstance(raw.get("seconds", 0), (int, float))
+        ):
+            return None
         if isinstance(raw["notes"], list) and all(
             0 <= n["start"] < n["end"]
+            and math.isfinite(n["end"])
+            and type(n["pitch"]) is int
+            and type(n["velocity"]) is int
             and 21 <= n["pitch"] <= 108
             and 0 <= n["velocity"] <= 127
             for n in raw["notes"]
         ):
             return raw
-    except (FileNotFoundError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, AttributeError):
         pass
     return None
 
 
 def _published(clip, key):
     result = _predictions(_destination(clip, key) / "result.json")
-    if result and result.get("id") == key and result.get("clip") == clip["id"]:
+    if (
+        result
+        and result.get("model") in ("kasper", "transkun")
+        and result.get("id") == key
+        and result.get("clip") == clip["id"]
+    ):
         return result
     return None
 
 
-def midi_result(clip, key):
-    dest = _destination(clip, key)
+def current_key(clip, key):
+    # Only a refresh with changed predictions needs an indirection.
     try:
-        with (dest / "notes.mid").open("rb") as f:
-            if f.read(4) == b"MThd":
-                return _published(clip, key)
-    except FileNotFoundError:
+        selected = load(_destination(clip, key) / "current.json")
+        if isinstance(selected, str) and selected.isalnum():
+            result = _published(clip, selected)
+            if result and result.get("inference_key") == key:
+                return selected
+    except (OSError, ValueError):
         pass
-    return None
+    return key
+
+
+def midi_result(clip, key):
+    result = _published(clip, key)
+    if not result:
+        return None
+    path = _destination(clip, key) / "notes.mid"
+    try:
+        if (
+            result.get("midi_digest")
+            and path.exists()
+            and digest(path) == result["midi_digest"]
+        ):
+            return result
+        # Legacy results have no checksum. Compare the complete canonical export.
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            tmp = Path(folder) / "notes.mid"
+            midi(result["notes"], tmp)
+            if not path.exists() or path.read_bytes() != tmp.read_bytes():
+                tmp.replace(path)
+        return result
+    except (OSError, ValueError, OverflowError):
+        return None
 
 
 def rendered(clip, key, result):
@@ -293,6 +337,7 @@ def ready_result(clip, key):
 
 def mark_cached(clip, key):
     # Preserve the workbench's most recently used order without rendering again.
+    key = current_key(clip, key)
     with _lock("result-" + key):
         result = ready_result(clip, key)
         if result:
@@ -302,6 +347,8 @@ def mark_cached(clip, key):
 
 
 def _cached(clip, key):
+    if saved := _published(clip, current_key(clip, key)):
+        return saved
     folder = DATA / "cache" / key
     try:
         profile = load(folder / "profile.json")
@@ -310,29 +357,39 @@ def _cached(clip, key):
             return profile | raw
     except (FileNotFoundError, ValueError):
         pass
-    # A published result contains the predictions too, even if the cache was lost.
-    return _published(clip, key)
+    return None
 
 
 def _publish(clip, result, refresh):
-    key = result["id"]
+    base = key = result["id"]
+    previous = _published(clip, key)
+    if previous and previous["notes"] != result["notes"]:
+        key = result["id"] = digest(base, result["notes"])
+    result["inference_key"] = base
     dest = _destination(clip, key)
     dest.mkdir(exist_ok=True, parents=True)
     notes = result["notes"]
     with atomic(dest / "notes.mid") as tmp:
         midi(notes, tmp)
+    result["midi_digest"] = digest(dest / "notes.mid")
     previous = _published(clip, key)
+    failure = None
     if refresh or not rendered(clip, key, previous) or previous["notes"] != notes:
         try:
             with atomic(dest / "piano.wav") as tmp:
                 sf.write(tmp, synth(notes, clip["duration"]), SR)
-        except Exception as exc:
-            with _lock("result-" + key):
-                save(dest / "result.json", result | {"renderer": None})
-            raise RenderError("Audio rendering failed. MIDI is available.") from exc
-    result["renderer"] = _renderer()
+        except Exception as exc:  # noqa: BLE001 - publish MIDI before propagating render failure
+            failure = exc
+    result["renderer"] = _renderer() if failure is None else None
     with _lock("result-" + key):
         save(dest / "result.json", result)
+        pointer = _destination(clip, base) / "current.json"
+        if key != base or pointer.exists():
+            save(pointer, key)
+    if failure is not None:
+        error = RenderError("Audio rendering failed. MIDI is available.")
+        error.result_id = key
+        raise error from failure
 
 
 def run(clips, model, config=None, refresh=False, progress=print):

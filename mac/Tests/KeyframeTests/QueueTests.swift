@@ -112,3 +112,19 @@ func recentRunsWithoutUploadAcrossDismissal() async throws {
     #expect(queue.unread)
     #expect(queue.reusedID == nil)
 }
+
+@MainActor @Test
+func stopWaitingPreservesSubmittedJobMarker() async throws {
+    let store = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: store) }
+    let pending = Pending(store: store)
+    let queue = JobQueue(service: TestService(), pending: pending)
+    queue.enqueue([URL(filePath: "/slow"), URL(filePath: "/later")])
+    let finishing = Task { await queue.finish() }
+    try await waitUntil { queue.finishing && queue.items.first?.stage == "Processing" }
+    queue.stopWaiting()
+    await finishing.value
+    #expect(!queue.busy)
+    #expect(try await pending.load() == ["slow"])
+    #expect(queue.items.last?.clipID == nil)
+}

@@ -137,3 +137,7 @@ Each row changes one parameter with `--models MODEL --config '{"MODEL":{"paramet
 ### Open questions
 
 Check quiet voices and octave additions on personally recorded acoustic material. Use corrected references from entire short excerpts and reserve other passages before tuning. Investigate stereo retention if phone channels differ substantially. [Sony hFT-Transformer](https://github.com/sony/hFT-Transformer) and [ByteDance piano_transcription](https://github.com/bytedance/piano_transcription) are potential additional baselines. Their public benchmarks do not establish an advantage on these recordings. Review weight terms before use. Prioritize listening before adding adapters or training.
+
+### Keyframe phase 6 · Protect edits and exact result delivery across retries and failures
+
+Reproduced truncated MIDI, stale flag saves and malformed manifests with synthetic inputs. Checked changed refresh and render failure against original MIDI and audio. Independent reviews prompted fixes for partial selection, drag identity and refresh retry. Smoke passed (16 Python, 13 Bun), 26 Swift tests passed. At 1440×900 and 950×730 inspected the synthetic roll. Loop 5s, 1/2/3 and X twice per model tracked the playhead across 4.744 → 0.423 s. Selection returned MThd. Physical drag and quit UI were not exercised.

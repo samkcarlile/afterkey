@@ -26,7 +26,7 @@ final class Delivery {
         selection = ready[min(max(current + step, 0), ready.count - 1)].id
     }
 
-    func prepare(_ row: Recent) async throws -> URL {
+    func prepare(_ row: Recent) async throws -> PreparedMIDI {
         guard let result = row.kasper else { throw ServiceError(message: "Transcribe this recording first.") }
         let data = try await client.midi(clip: row.id, result: result.id)
         try Task.checkCancellation()
@@ -41,8 +41,8 @@ final class Delivery {
         Task {
             defer { saving = false }
             do {
-                let url = try await prepare(row)
-                try await exports.save(url)
+                let file = try await prepare(row)
+                try await exports.save(file)
             } catch { report(error) }
         }
     }
@@ -51,9 +51,9 @@ final class Delivery {
         selection = row.id
         Task {
             do {
-                let url = try await prepare(row)
+                let file = try await prepare(row)
                 dismiss()
-                NSWorkspace.shared.activateFileViewerSelecting([url])
+                NSWorkspace.shared.activateFileViewerSelecting([try file.currentURL()])
             } catch { report(error) }
         }
     }

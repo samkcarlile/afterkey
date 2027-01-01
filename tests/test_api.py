@@ -72,5 +72,75 @@ def test_collection(tmp_path, monkeypatch):
             "kind": "incorrect",
         }
     ]
-    assert client.put(path + "/annotations", json=items).status_code == 200
+    headers = {"If-Match": client.get(path).json()["annotation_revision"]}
+    assert (
+        client.put(path + "/annotations", json=items, headers=headers).status_code
+        == 200
+    )
     assert client.get(path).json()["annotations"] == items
+
+
+def test_flag_conflicts_and_unreadable_annotations(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    monkeypatch.setattr(api, "DATA", tmp_path)
+    root = tmp_path / "clips" / "take"
+    root.mkdir(parents=True)
+    core.save(
+        root / "clip.json",
+        {"id": "take", "name": "take", "duration": 1, "kind": "real", "start": 0},
+    )
+    client = TestClient(api.app)
+    path = "/api/clips/take"
+    edit = path + "/annotations"
+    initial = client.get(path).json()["annotation_revision"]
+    assert client.put(edit, json=[]).status_code == 428
+
+    def update(text):
+        flag = {
+            "pitch": 60,
+            "start": 0,
+            "end": 1,
+            "text": text,
+            "model": "kasper",
+            "kind": "missing",
+        }
+        return client.put(edit, json=[flag], headers={"If-Match": initial})
+
+    with ThreadPoolExecutor(2) as pool:
+        responses = list(pool.map(update, ["first", "second"]))
+    assert sorted(r.status_code for r in responses) == [200, 409]
+    winner = next(r.json() for r in responses if r.is_success)
+    assert winner["annotation_revision"] != initial
+    detail = client.get(path).json()
+    assert all(detail[k] == v for k, v in winner.items())
+
+    for bad in ("{", "null", "[{}]"):
+        (root / "annotations.json").write_text(bad)
+        assert client.get(path).json()["annotation_revision"] is None
+        assert update("third").status_code == 409
+        assert (root / "annotations.json").read_text() == bad
+
+
+def test_broken_items_are_isolated(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    monkeypatch.setattr(api, "DATA", tmp_path)
+    client = TestClient(api.app)
+    assert client.post("/api/clips", files={"file": ("bad", b"bad")}).status_code == 422
+    buf = io.BytesIO()
+    sf.write(buf, np.zeros(SR), SR, format="WAV")
+    good = client.post("/api/clips", files={"file": ("good", buf.getvalue())}).json()
+    root = tmp_path / "clips" / good["id"]
+    core.save(root / "last_used.json", {})
+    bad_result = root / "results" / "bad"
+    bad_result.mkdir(parents=True)
+    (bad_result / "result.json").write_text("{")
+    for i, bad in enumerate(["{", "null", "{}", '{"id": "other"}']):
+        folder = root.parent / f"bad{i}"
+        folder.mkdir()
+        (folder / "clip.json").write_text(bad)
+        assert client.get(f"/api/clips/bad{i}").status_code == 409
+    assert client.get("/api/clips").json() == [good]
+    assert [r["id"] for r in client.get("/api/recents").json()] == [good["id"]]
+    assert client.get("/api/clips/" + good["id"]).json()["results"] == []

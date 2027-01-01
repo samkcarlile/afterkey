@@ -21,7 +21,7 @@ The layouts below illustrate ownership. Choose the simplest design that meets th
 
 | Phase | Outcome | Status |
 |---|---|---|
-| 6 | Correct results and recoverable failures | Next |
+| 6 | Correct results and recoverable failures | Implemented · smoke, Swift and browser checks |
 | 7 | Durable transcription history | Pending |
 | 8 | A library independent of the checkout | Pending |
 | 9 | Clear Python backend responsibilities | Pending |

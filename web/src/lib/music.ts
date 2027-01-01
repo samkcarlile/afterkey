@@ -14,6 +14,7 @@ export type Result = {
   id: string;
   model: Model;
   notes: Note[];
+  audio_available: boolean;
   seconds: number;
   peak_worker_rss_mb: number;
   config: Record<string, unknown>;
@@ -27,7 +28,11 @@ export type Clip = {
   duration: number;
   start: number;
 };
-export type Detail = Clip & { results: Result[]; annotations: Flag[] };
+export type Detail = Clip & {
+  results: Result[];
+  annotations: Flag[];
+  annotation_revision: string | null;
+};
 export type Specs = Record<
   Model,
   { description: string; defaults: Record<string, unknown>; checkpoints: string[] }

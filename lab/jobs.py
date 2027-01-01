@@ -65,9 +65,8 @@ class JobQueue:
             for model, key in keys.items():
                 if ident in self.pending.get(key, {}):
                     tasks[model] = self.pending[key][ident]
-                elif core.mark_cached(clip, key):
-                    # The workbench still selects the newest result per model.
-                    tasks[model] = Task("done", key)
+                elif cached := core.mark_cached(clip, key):
+                    tasks[model] = Task("done", cached["id"])
                 else:
                     task = tasks[model] = Task()
                     self.pending.setdefault(key, {})[ident] = task
@@ -94,8 +93,8 @@ class JobQueue:
         try:
             [result] = core.run([clip], model, config, progress=progress)
             stage, result_id = "done", result["id"]
-        except core.RenderError:
-            stage, result_id = "error", key
+        except core.RenderError as exc:
+            stage, result_id = "error", exc.result_id
         except Exception:  # noqa: BLE001 - fail the job and release reservations
             stage, result_id = "error", None
 

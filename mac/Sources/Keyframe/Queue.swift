@@ -50,7 +50,13 @@ final class JobQueue {
                 for clip in try await pending?.load() ?? [] {
                     let row = recents.first { $0.id == clip }
                     if row?.kasper?.audioAvailable == true {
-                        try await pending?.finish(clip)
+                        do {
+                            try await pending?.finish(clip)
+                        } catch {
+                            let item = QueueItem(name: row?.name ?? "Interrupted recording", clipID: clip)
+                            item.failure = error.localizedDescription
+                            items.append(item)
+                        }
                     } else if !items.contains(where: { $0.clipID == clip }) {
                         // The API reconciles older clips outside the recent ten and
                         // coalesces work with any surviving job before inference.
@@ -61,13 +67,19 @@ final class JobQueue {
                 self.error = "Could not restore interrupted recordings. Check the collection permissions."
             }
             busy = false
-            schedule()
+            if !Task.isCancelled { schedule() }
         }
     }
 
     func finish() async {
         finishing = true
         while busy { await drain?.value }
+    }
+
+    /// Stop observing the worker. Never cancel a shared job or clear its marker.
+    func stopWaiting() {
+        guard finishing else { return }
+        drain?.cancel()
     }
 
     var visibleRecents: [Recent] {
@@ -150,12 +162,13 @@ final class JobQueue {
         guard !busy, items.contains(where: { $0.failure == nil }) else { return }
         busy = true
         drain = Task {
-            while let item = items.first(where: { $0.failure == nil }) {
+            while !Task.isCancelled, let item = items.first(where: { $0.failure == nil }) {
                 do {
                     try await process(item)
                     if let clip = item.clipID { try await pending?.finish(clip) }
                     items.removeAll { $0.id == item.id }
                 } catch {
+                    if Task.isCancelled { break }
                     item.failure = error.localizedDescription
                     item.stage = "Failed"
                 }
@@ -176,9 +189,11 @@ final class JobQueue {
         items.removeAll { $0.clipID == clip && $0.failure != nil }
         item.stage = "Queued"
         try await pending?.begin(clip)
+        try Task.checkCancellation()
         let ticket = try await service.submit(clip)
         var firstPoll = true
         while true {
+            try Task.checkCancellation()
             let job = try await service.progress(ticket)
             switch job.status {
             case .running:

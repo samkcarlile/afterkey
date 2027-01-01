@@ -101,7 +101,7 @@ export function Export({
             (m) =>
               results[m] && (
                 <option key={m} value={m}>
-                  {labels[m]} · {String(results[m].config.checkpoint)}
+                  {labels[m]} · {String(results[m].config?.checkpoint)}
                 </option>
               ),
           )}
@@ -133,7 +133,7 @@ function configLabel(r: Result) {
     if (key === "interval_bias") return [`bias ${Number(value) > 0 ? "+" : ""}${value}`];
     return [`${key.replaceAll("_", " ")} ${value}`];
   });
-  return [r.config.checkpoint, ...changes].join(" · ");
+  return [r.config?.checkpoint, ...changes].join(" · ");
 }
 
 export function ModelPanel({
@@ -193,39 +193,50 @@ export function ModelPanel({
                 Run
               </Button>
             </div>
+            {list.length > 0 && (
+              <select
+                aria-label={`${labels[m]} result`}
+                value={r?.id ?? ""}
+                onChange={(e) => {
+                  const item = list.find((a) => a.id === e.target.value);
+                  if (item) onPick(m, item);
+                }}
+              >
+                {!r && (
+                  <option value="" disabled>
+                    Choose a saved result
+                  </option>
+                )}
+                {list.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {configLabel(a)}
+                    {list.some((item) => a !== item && configLabel(a) === configLabel(item))
+                      ? ` · ${a.id.slice(0, 6)}`
+                      : ""}
+                  </option>
+                ))}
+              </select>
+            )}
             {r ? (
               <>
-                <select
-                  aria-label={`${labels[m]} result`}
-                  value={r.id}
-                  onChange={(e) => {
-                    const item = list.find((a) => a.id === e.target.value);
-                    if (item) onPick(m, item);
-                  }}
-                >
-                  {list.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {configLabel(a)}
-                      {list.some((item) => a !== item && configLabel(a) === configLabel(item))
-                        ? ` · ${a.id.slice(0, 6)}`
-                        : ""}
-                    </option>
-                  ))}
-                </select>
+                {!r.audio_available && <small>Listening audio unavailable · MIDI ready</small>}
                 <div className="stats">
                   <div>
                     <b>{r.notes.length}</b>Notes
                   </div>
                   <div>
-                    <b>{r.seconds.toFixed(1)}s</b>Inference
+                    <b>{r.seconds?.toFixed(1) ?? "—"}s</b>Inference
                   </div>
                   <div title="Peak worker RSS">
-                    <b>{(r.peak_worker_rss_mb / 1024).toFixed(1)} GB</b>Peak RAM
+                    <b>
+                      {r.peak_worker_rss_mb ? (r.peak_worker_rss_mb / 1024).toFixed(1) : "—"} GB
+                    </b>
+                    Peak RAM
                   </div>
                 </div>
               </>
             ) : (
-              <p className="text-muted">No result yet</p>
+              <p className="text-muted">{list.length ? "No result selected" : "No result yet"}</p>
             )}
             {options[m] !== "{}" && <small>Custom settings for next run</small>}
           </div>
@@ -236,7 +247,9 @@ export function ModelPanel({
           <p className="text-muted">{specs[target].description}</p>
           {results[target] && (
             <details>
-              <summary>Current result · {results[target].version.slice(0, 13)}</summary>
+              <summary>
+                Current result · {results[target].version?.slice(0, 13) ?? "unknown"}
+              </summary>
               <pre>
                 {`${results[target].version}\n${JSON.stringify(results[target].config, null, 2)}`}
               </pre>

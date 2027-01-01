@@ -165,8 +165,8 @@ def test_repair_retry_and_settings(client, tmp_path, monkeypatch):
     assert client.get(path + "/audio/" + key).content.startswith(b"RIFF")
     dest = tmp_path / "clips" / clip["id"] / "results" / key
     (dest / "notes.mid").unlink()
-    assert client.get(path + "/midi/" + key).status_code == 404
-    assert "kasper" not in client.get("/api/recents").json()[0]["results"]
+    assert client.get(path + "/midi/" + key).content == midi
+    assert "kasper" in client.get("/api/recents").json()[0]["results"]
     assert wait(client, submit(client, clip))["results"] == {"kasper": key}
     assert client.get(path + "/midi/" + key).content == midi
     # Even without the worker cache, a published result can restore the MIDI.
@@ -313,3 +313,41 @@ def test_actual_models(client):
         assert client.get(path + "/midi/" + key).content.startswith(b"MThd")
         assert client.get(path + "/audio/" + key).content.startswith(b"RIFF")
     print(json.dumps({"job": job, "state": state, "recent": recent}))
+
+
+@pytest.mark.parametrize("broken", [True, False])
+def test_damaged_midi_and_changed_refresh(client, tmp_path, monkeypatch, broken):
+    monkeypatch.setattr(core, "worker", predict)
+    clip = upload(client)
+    key = wait(client, submit(client, clip))["results"]["kasper"]
+    root = tmp_path / "clips" / clip["id"] / "results" / key
+    original = (root / "notes.mid").read_bytes()
+    audio = (root / "piano.wav").read_bytes()
+    (root / "notes.mid").write_bytes(original[:18])
+    path = f"/api/clips/{clip['id']}"
+    assert client.get(path + "/midi/" + key).content == original
+
+    def changed(model, jobs, config, progress):
+        stats = predict(model, jobs, config, progress)
+        for _, folder in jobs:
+            raw = core.load(folder / "raw.json")
+            raw["notes"][0]["pitch"] += 2
+            core.save(folder / "raw.json", raw)
+        return stats
+
+    monkeypatch.setattr(core, "worker", changed)
+    if broken:
+        with monkeypatch.context() as patch:
+            patch.setattr(core, "synth", lambda *args: 1 / 0)
+            with pytest.raises(core.RenderError) as error:
+                core.run([clip], "kasper", refresh=True)
+            other = error.value.result_id
+    else:
+        [revision] = core.run([clip], "kasper", refresh=True)
+        other = revision["id"]
+    assert other != key
+    assert client.get(path + "/midi/" + other).content != original
+    assert client.get(path + "/midi/" + key).content == original
+    assert client.get(path + "/audio/" + key).content == audio
+    assert core.load(root / "result.json")["notes"][0]["pitch"] == 60
+    assert wait(client, submit(client, clip))["results"]["kasper"] == other

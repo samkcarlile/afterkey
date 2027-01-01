@@ -51,7 +51,9 @@ footer opens the selected take and the top menu opens the workbench home.
   The lab’s normal worker logs stay in the private store.
 - Dismissal stops audition and leaves the queue running. **Cancel Quit**
   keeps the app open. **Finish and Quit** stops accepting drops and waits
-  through queued work. Attached services remain running. Owned Vite stops
+  through queued work. If a worker stalls, click the status item and choose
+  **Quit Now**. Submitted jobs retain recovery markers. Drop any files still
+  waiting for import again on launch. Attached services remain running. Owned Vite stops
   on quit. The owned API can outlive the app until outstanding jobs finish.
 - On relaunch Keyframe checks private clip ID markers in
   `keyframe-pending/` inside the store against published recents. Older

@@ -120,7 +120,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if queue.items.contains(where: { $0.failure == nil }) {
             let alert = NSAlert()
             alert.messageText = "Finish processing before quitting?"
-            alert.informativeText = "Keyframe will quit after the queue finishes. New drops will be disabled."
+            alert.informativeText = "Keyframe will quit after the queue finishes. New drops will be disabled. Click the menu bar icon to stop waiting."
             alert.addButton(withTitle: "Finish and Quit")
             alert.addButton(withTitle: "Cancel Quit").keyEquivalent = "\u{1b}"
             NSApp.activate()
@@ -147,7 +147,17 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func toggle() {
-        guard !terminating else { return }
+        if terminating {
+            guard queue.finishing, queue.busy else { return }
+            let alert = NSAlert()
+            alert.messageText = "Stop waiting and quit?"
+            alert.informativeText = "Submitted recordings can resume on launch. Drop any files still waiting for import again."
+            alert.addButton(withTitle: "Keep Waiting")
+            alert.addButton(withTitle: "Quit Now")
+            NSApp.activate()
+            if alert.runModal() == .alertSecondButtonReturn { queue.stopWaiting() }
+            return
+        }
         if popover.isShown {
             popover.performClose(nil)
             return

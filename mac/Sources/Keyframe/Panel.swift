@@ -133,7 +133,7 @@ private struct RecordingRow: View {
     let delivery: Delivery
     let selected: Bool
     let workbench: () -> Void
-    @State private var file: URL?
+    @State private var file: PreparedMIDI?
     @State private var failure: String?
     @FocusState private var focused: Bool
 
@@ -167,8 +167,8 @@ private struct RecordingRow: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityHint(Take(row) == nil ? "Select recording" :
                         (expanded ? "Collapse playback" : "Expand playback"))
-                if let file {
-                    MIDIDrag(url: file, beforeDrag: audition.pause) {
+                if let file, file.resultID == row.kasper?.id {
+                    MIDIDrag(file: file, beforeDrag: audition.pause) {
                         self.file = nil
                         failure = "Copy missing. Refresh to restore."
                     }.frame(width: 74, height: 28)

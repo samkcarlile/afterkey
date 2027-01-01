@@ -25,7 +25,6 @@ final class StatusItem: NSObject {
     }
 
     func stopAcceptingDrops() {
-        button.isEnabled = false
         for case let target as AudioDropView in button.subviews {
             target.unregisterDraggedTypes()
             target.onDrop = nil

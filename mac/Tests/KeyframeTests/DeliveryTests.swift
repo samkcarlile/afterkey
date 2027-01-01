@@ -34,14 +34,14 @@ func syntheticAPIToDragPasteboard() async throws {
         let expected = try Data(contentsOf: root.appending(path: result.noteCount == 41 ? "A/expected.mid" : "B/expected.mid"))
         let url = try await delivery.prepare(row)
         let handle = MIDIHandle(frame: .zero)
-        handle.url = url
+        handle.file = url
         let writer = try #require(handle.draggingItem()?.item as? NSURL)
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         try #require(board.writeObjects([writer]))
         let received = try #require((board.readObjects(forClasses: [NSURL.self]) as? [URL])?.first)
         #expect(try Data(contentsOf: received) == expected)
-        #expect(try await delivery.prepare(row) == received)
+        #expect(try await delivery.prepare(row).url == received)
         names.insert(received.lastPathComponent)
     }
     #expect(names.count == 2)

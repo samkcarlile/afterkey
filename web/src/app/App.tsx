@@ -1,5 +1,5 @@
 import { Button, Spinner } from "@heroui/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FiActivity,
@@ -46,22 +46,30 @@ import {
   send,
   windowAt,
 } from "@/lib/music";
+import {
+  annotationRequest,
+  exportSnapshot,
+  importBatch,
+  type Job,
+  reconcile,
+  recording,
+  resolveResult,
+  type Selection,
+} from "@/lib/session";
 import { Transport } from "@/lib/transport";
 
 const noNotes: Note[] = [];
 const message = (e: unknown) => (e instanceof Error ? e.message : "Unexpected error");
 const noFlags: Flag[] = [];
 const whole = (duration: number) => ({ start: 0, end: duration });
-const getDefault = (data: Detail, m: Model) =>
-  data.results.find((r) => r.model === m && Object.keys(r.requested ?? {}).length === 0) ??
-  data.results.find((r) => r.model === m);
 export function App() {
   const clips = useQuery({ queryKey: ["clips"], queryFn: () => api<Clip[]>("/api/clips") });
   const specs = useQuery({ queryKey: ["models"], queryFn: () => api<Specs>("/api/models") });
   const [selected, choose] = useState(
     () => new URLSearchParams(location.search).get("clip") ?? localStorage.getItem("clip"),
   );
-  const clip = clips.data?.find((c) => c.id === selected) ?? clips.data?.[0];
+  const explicit = new URLSearchParams(location.search).has("clip");
+  const clip = recording(clips.data, selected, explicit);
   const input = useRef<HTMLInputElement>(null);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
@@ -78,15 +86,14 @@ export function App() {
     wait(true);
     fail("");
     try {
-      for (const file of files) {
+      const errors = await importBatch(files, async (file) => {
         const body = new FormData();
         body.append("file", file);
         const data = await api<Clip>("/api/clips", { method: "POST", body });
-        await clips.refetch();
+        await clips.refetch({ throwOnError: true });
         select(data.id);
-      }
-    } catch (e) {
-      fail(message(e));
+      });
+      fail(errors.join(" · "));
     } finally {
       wait(false);
     }
@@ -169,6 +176,20 @@ export function App() {
         <Session key={clip.id} clip={clip} specs={specs.data} />
       ) : clips.isLoading || specs.isLoading ? (
         <Spinner />
+      ) : explicit ? (
+        <section className="empty">
+          <h1>Linked recording unavailable</h1>
+          {clips.data?.[0] && (
+            <Button
+              onPress={() => {
+                const first = clips.data?.[0];
+                if (first) select(first.id);
+              }}
+            >
+              Open library
+            </Button>
+          )}
+        </section>
       ) : (
         <section className="empty">
           <FiActivity size={48} />
@@ -188,21 +209,17 @@ export function App() {
 function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
   const { duration, id } = clip;
   const url = base(id);
+  const client = useQueryClient();
   const detail = useQuery({
     queryKey: ["clip", id],
     queryFn: () => api<Detail>(url),
     refetchOnWindowFocus: false,
   });
   const { data } = detail;
-  const [picked, pick] = useState<Partial<Record<Model, string>>>({});
+  const [picked, pick] = useState<Selection>({});
   const results: Results = useMemo(
     () =>
-      Object.fromEntries(
-        models.map((m) => [
-          m,
-          data && (data.results.find((r) => r.id === picked[m]) ?? getDefault(data, m)),
-        ]),
-      ),
+      Object.fromEntries(models.map((m) => [m, data && resolveResult(data.results, m, picked[m])])),
     [data, picked],
   );
   const a = results.kasper?.id,
@@ -249,11 +266,15 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
   const [loop, repeat] = useState(Boolean(linked));
   const [fullPitch, expand] = useState(false);
   const [flag, edit] = useState<Flag>();
-  const [exporting, setExport] = useState(false);
+  const [exporting, setExport] = useState<{ initial: Model; results: Results }>();
   const [progress, update] = useState("");
   const [error, fail] = useState("");
   const [saving, save] = useState(false);
   const ready = !!data;
+  const editable = !!data?.annotation_revision && !detail.error && !saving;
+  const [flagError, flagFailed] = useState("");
+  const kasperAudio = results.kasper?.audio_available ? a : undefined;
+  const transkunAudio = results.transkun?.audio_available ? b : undefined;
   useEffect(() => {
     if (!ready) return;
     const abort = new AbortController();
@@ -264,8 +285,8 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
     playingNow(false);
     const entries = [
       ["original", "original"],
-      ["kasper", a],
-      ["transkun", b],
+      ["kasper", kasperAudio],
+      ["transkun", transkunAudio],
     ] as const;
     void Promise.allSettled(
       entries.map(async ([key, file]) => {
@@ -297,7 +318,7 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
       void ctx.close();
       player.current = null;
     };
-  }, [a, b, url, duration, ready, notes]);
+  }, [kasperAudio, transkunAudio, url, duration, ready, notes]);
   useEffect(() => {
     const tr = player.current;
     if (loading || !tr) return;
@@ -389,6 +410,8 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
     }
   }
   function annotate(t: number, p: number) {
+    if (!editable) return;
+    flagFailed("");
     const m = source !== "original" ? source : mode === "transkun" || !a ? "transkun" : "kasper";
     const n = notes[m].find((n) => n.pitch === p && n.start <= t && n.end >= t);
     const start = n?.start ?? Math.min(t, duration - 0.001);
@@ -402,14 +425,19 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
     });
   }
   async function store(items: Flag[]) {
+    if (!editable) return;
     save(true);
-    fail("");
+    flagFailed("");
     try {
-      await api(`${url}/annotations`, send(items, "PUT"));
-      await detail.refetch();
+      const saved = await api<Pick<Detail, "annotations" | "annotation_revision">>(
+        `${url}/annotations`,
+        annotationRequest(items, data.annotation_revision),
+      );
+      client.setQueryData<Detail>(["clip", id], (current) => current && { ...current, ...saved });
       edit(undefined);
     } catch (e) {
-      fail(message(e));
+      flagFailed(message(e));
+      await detail.refetch();
     } finally {
       save(false);
     }
@@ -421,16 +449,23 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
       const { job } = await api<{ job: string }>(`${url}/run`, send({ configs }));
       for (;;) {
         await new Promise((resolve) => setTimeout(resolve, 800));
-        const status = await api<{ status: string; message: string }>(`/api/jobs/${job}`);
-        if (status.status === "error") throw new Error(status.message);
-        if (status.status === "done") break;
-        update(status.message);
+        const status = await api<Job>(`/api/jobs/${job}`);
+        if (status.status === "running") {
+          update(status.message);
+          continue;
+        }
+        pick((current) => reconcile({ kasper: a, transkun: b, ...current }, status.results));
+        const fresh = await detail.refetch({ throwOnError: true });
+        if (
+          models.some(
+            (m) =>
+              status.results[m] && !resolveResult(fresh.data?.results ?? [], m, status.results[m]),
+          )
+        )
+          throw new Error("Job result unavailable.");
+        if (status.status === "error") fail(status.message);
+        break;
       }
-      const fresh = await detail.refetch();
-      const selected = { ...picked };
-      for (const m of models)
-        if (configs[m]) selected[m] = fresh.data?.results.find((r) => r.model === m)?.id;
-      pick(selected);
     } catch (e) {
       fail(message(e));
     } finally {
@@ -509,8 +544,7 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
     return () => window.removeEventListener("keydown", key, true);
   });
   const both = Boolean(a && b);
-  const target =
-    source !== "original" ? source : results[lastMidi] ? lastMidi : a ? "kasper" : "transkun";
+  const target = source !== "original" ? source : lastMidi;
   return (
     <>
       <div className="transport row">
@@ -584,7 +618,11 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
             onChange={(e) => gain(Number(e.target.value))}
           />
         </div>
-        <Button variant="secondary" isDisabled={!a && !b} onPress={() => setExport(true)}>
+        <Button
+          variant="secondary"
+          isDisabled={!a && !b}
+          onPress={() => setExport(exportSnapshot(results, target))}
+        >
           <FiDownload />
           Export MIDI
         </Button>
@@ -624,7 +662,7 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
               <select
                 aria-label="MIDI instrument"
                 value={instrument}
-                disabled={loading || rendering || (!a && !b)}
+                disabled={loading || rendering || !available.some((key) => key !== "original")}
                 onChange={(e) => {
                   setInstrument(e.target.value as Instrument);
                   e.currentTarget.blur();
@@ -723,7 +761,12 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
               <FiRepeat />
               Loop 5s
             </Button>
-            <Button variant="ghost" size="sm" onPress={() => annotate(position, 60)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              isDisabled={!editable}
+              onPress={() => annotate(position, 60)}
+            >
               <FiFlag />
               Add flag
             </Button>
@@ -790,13 +833,18 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
           <section>
             <div className="row">
               <h2>Flags</h2>
-              <small>{flags.length}</small>
+              <small>{data?.annotation_revision ? flags.length : "—"}</small>
               <span className="grow" />
-              <Icon label="New flag" press={() => annotate(position, 60)}>
+              <Icon disabled={!editable} label="New flag" press={() => annotate(position, 60)}>
                 <FiPlus />
               </Icon>
             </div>
-            {!flags.length && <p className="text-muted">Double-click the roll to flag a note.</p>}
+            {!flag && flagError && <p role="alert">{flagError}</p>}
+            {!data?.annotation_revision || detail.error ? (
+              <p>Flags unavailable</p>
+            ) : (
+              !flags.length && <p className="text-muted">Double-click the roll to flag a note.</p>
+            )}
             {flags.map((f, i) => (
               <div className="row" key={[f.start, f.pitch, i].join("-")}>
                 <Button
@@ -813,7 +861,7 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
                 <Icon
                   label="Delete flag"
                   press={() => store(flags.filter((item) => item !== f))}
-                  disabled={saving}
+                  disabled={!editable}
                 >
                   <FiTrash2 />
                 </Icon>
@@ -823,13 +871,7 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
         </aside>
       </div>
       {exporting && (
-        <Export
-          id={id}
-          results={results}
-          selection={selection}
-          initial={target}
-          close={() => setExport(false)}
-        />
+        <Export id={id} {...exporting} selection={selection} close={() => setExport(undefined)} />
       )}
       {flag && (
         <Dialog title="Flag a note" close={() => edit(undefined)}>
@@ -889,8 +931,11 @@ function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
               onChange={(e) => edit({ ...flag, text: e.target.value })}
             />
           </label>
+          {flagError && <p role="alert">{flagError}</p>}
           <Button
-            isDisabled={saving || flag.start < 0 || flag.end <= flag.start || flag.end > duration}
+            isDisabled={
+              !editable || flag.start < 0 || flag.end <= flag.start || flag.end > duration
+            }
             onPress={() => store([...flags, flag])}
           >
             Save flag

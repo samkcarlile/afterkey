@@ -23,7 +23,7 @@ struct MIDIExport: Sendable {
     // The lab writes one format-0 track. Reject error pages and truncated files
     // without decoding or rewriting the events.
     private func validate(_ data: Data) throws {
-        guard data.count >= 26, data.starts(with: "MThd".utf8),
+        guard data.count >= 26, data.starts(with: Array("MThd".utf8) + [0, 0, 0, 6, 0, 0, 0, 1]),
               data.dropFirst(14).starts(with: "MTrk".utf8),
               data.dropFirst(18).prefix(4).reduce(0, { $0 * 256 + Int($1) }) == data.count - 22,
               data.suffix(3).elementsEqual([0xff, 0x2f, 0]) else {
@@ -31,7 +31,7 @@ struct MIDIExport: Sendable {
         }
     }
 
-    func prepare(clipID: String, resultID: String, name: String, data: Data) async throws -> URL {
+    func prepare(clipID: String, resultID: String, name: String, data: Data) async throws -> PreparedMIDI {
         try validate(data)
         let key = try JSONEncoder().encode([clipID, resultID])
         let digest = SHA256.hash(data: key).map { String(format: "%02x", $0) }.joined()
@@ -40,6 +40,52 @@ struct MIDIExport: Sendable {
         try files.createDirectory(at: directory, withIntermediateDirectories: true,
                                   attributes: [.posixPermissions: 0o700])
         let base = "\(stem(name)) - \(digest.prefix(8))"
+        let url = try PreparedMIDI.publish(directory: directory, base: base, data: data)
+        return PreparedMIDI(resultID: resultID, url: url, data: data, base: base)
+    }
+
+    @MainActor
+    func save(_ file: PreparedMIDI) async throws {
+        try await save(file) { name in
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.midi]
+            panel.nameFieldStringValue = name
+            NSApp.activate()
+            defer { if NSApp.isActive { NSApp.deactivate() } }
+            return await panel.begin() == .OK ? panel.url : nil
+        }
+    }
+
+    func save(_ file: PreparedMIDI, choose: @MainActor @Sendable (String) async -> URL?) async throws {
+        guard let destination = await choose(file.url.lastPathComponent) else { return }
+        var relationship = FileManager.URLRelationship.other
+        try FileManager.default.getRelationship(
+            &relationship, ofDirectoryAt: store.resolvingSymlinksInPath(),
+            toItemAt: destination.deletingLastPathComponent().resolvingSymlinksInPath()
+        )
+        guard relationship == .other else {
+            throw ServiceError(message: "Choose a destination outside the Keyframe collection.")
+        }
+        try file.data.write(to: destination, options: .atomic)
+    }
+}
+
+/// Retain the selected bytes independently of the editable Finder copy.
+struct PreparedMIDI: Sendable {
+    let resultID: String
+    let url: URL
+    let data: Data
+    let base: String
+
+    func currentURL() throws -> URL {
+        try Self.publish(directory: url.deletingLastPathComponent(), base: base, data: data)
+    }
+
+    fileprivate static func publish(directory: URL, base: String, data: Data) throws -> URL {
+        let files = FileManager.default
+        guard try directory.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
+            throw ServiceError(message: "Cannot publish MIDI to a symbolic link.")
+        }
         let temporary = directory.appending(path: ".\(UUID())")
         var staged = false
         defer { if staged { try? files.removeItem(at: temporary) } }
@@ -59,39 +105,10 @@ struct MIDIExport: Sendable {
                 guard errno == EEXIST else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             }
             // Preserve edits made outside Keyframe and skip symlinks.
-            let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            if info.isRegularFile == true, info.isSymbolicLink != true,
+            let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            if info.isRegularFile == true, info.isSymbolicLink != true, info.fileSize == data.count,
                try Data(contentsOf: url) == data { return url }
         }
         throw ServiceError(message: "Too many copies with this name.")
-    }
-
-    @MainActor
-    func save(_ url: URL) async throws {
-        try await save(url) { name in
-            let panel = NSSavePanel()
-            panel.allowedContentTypes = [.midi]
-            panel.nameFieldStringValue = name
-            NSApp.activate()
-            defer { if NSApp.isActive { NSApp.deactivate() } }
-            return await panel.begin() == .OK ? panel.url : nil
-        }
-    }
-
-    func save(_ url: URL, choose: @MainActor @Sendable (String) async -> URL?) async throws {
-        // Snapshot before the panel opens. Finder can edit or delete the copy
-        // while the user chooses a destination.
-        let data = try Data(contentsOf: url)
-        try validate(data)
-        guard let destination = await choose(url.lastPathComponent) else { return }
-        var relationship = FileManager.URLRelationship.other
-        try FileManager.default.getRelationship(
-            &relationship, ofDirectoryAt: store.resolvingSymlinksInPath(),
-            toItemAt: destination.deletingLastPathComponent().resolvingSymlinksInPath()
-        )
-        guard relationship == .other else {
-            throw ServiceError(message: "Choose a destination outside the Keyframe collection.")
-        }
-        try data.write(to: destination, options: .atomic)
     }
 }

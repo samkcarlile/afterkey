@@ -20,7 +20,7 @@ func dragPublishesPersistentFileURLForExternalCopyOnly() throws {
     defer { board.releaseGlobally() }
     do {
         let handle = MIDIHandle(frame: .zero)
-        handle.url = file
+        handle.file = PreparedMIDI(resultID: "1", url: file, data: bytes, base: "Take #2 ♫")
         let item = try #require(handle.draggingItem())
         let writer = try #require(item.item as? NSURL)
         try #require(board.writeObjects([writer]))
@@ -43,19 +43,10 @@ func dragPublishesPersistentFileURLForExternalCopyOnly() throws {
 func missingExportPreventsDrag() throws {
     let handle = MIDIHandle(frame: .zero)
     let files = FileManager.default
-    let file = files.temporaryDirectory.appending(path: "\(UUID()).mid")
-    handle.url = file
+    let file = files.temporaryDirectory.appending(path: "\(UUID())/test.mid")
+    handle.file = PreparedMIDI(resultID: "1", url: file, data: Data([1]), base: "test")
     var missing = 0
     handle.onMissing = { missing += 1 }
     #expect(handle.draggingItem() == nil)
-    try Data().write(to: file)
-    defer { try? files.removeItem(at: file) }
-    #expect(handle.draggingItem() == nil)
-    try Data([1]).write(to: file)
-    let link = files.temporaryDirectory.appending(path: "\(UUID()).mid")
-    try files.createSymbolicLink(at: link, withDestinationURL: file)
-    defer { try? files.removeItem(at: link) }
-    handle.url = link
-    #expect(handle.draggingItem() == nil)
-    #expect(missing == 3)
+    #expect(missing == 1)
 }
