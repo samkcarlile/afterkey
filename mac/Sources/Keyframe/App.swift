@@ -1,0 +1,192 @@
+import AppKit
+import SwiftUI
+
+@main
+@MainActor
+final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = App()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    private var status: StatusItem!
+
+    private let popover = NSPopover()
+    private let checkout = URL(filePath: Bundle.main.object(forInfoDictionaryKey: "Checkout") as? String
+        ?? FileManager.default.currentDirectoryPath, directoryHint: .isDirectory)
+    private lazy var store = URL(filePath: ProcessInfo.processInfo.environment["PIANO_LAB_DATA"]
+        ?? checkout.appending(path: ".lab").path, directoryHint: .isDirectory)
+    private lazy var controller = ServiceController(checkout: checkout, store: store)
+    private lazy var client = Client(store: store, port: 18746, controller: controller)
+    private var terminating = false
+    private var drained = false
+    private var opening = false
+    private lazy var audition = Audition(client: client)
+    private lazy var queue = JobQueue(service: client, pending: Pending(store: store))
+    private lazy var delivery = Delivery(client: client, exports: MIDIExport(store: store))
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        status = StatusItem(onDrop: queue.enqueue, onClick: { [weak self] in self?.toggle() })
+        popover.behavior = .transient
+        popover.delegate = self
+        popover.contentViewController = NSHostingController(
+            rootView: Panel(queue: queue, audition: audition, delivery: delivery,
+                             choose: { [weak self] in self?.choose() },
+                             workbench: { [weak self] in self?.openWorkbench($0) },
+                             diagnostics: { [weak self] in self?.diagnose() })
+        )
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.popover.isShown,
+                  event.window === self.popover.contentViewController?.view.window,
+                  !(event.window?.firstResponder is NSTextView) else { return event }
+            let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            if event.keyCode == 53 && flags.isEmpty {
+                self.popover.performClose(nil)
+                return nil
+            }
+            guard !(event.window?.firstResponder is NSControl) || flags == .command else { return event }
+            if self.audition.handle(event, flags: flags) { return nil }
+            if flags.isEmpty, event.keyCode == 125 || event.keyCode == 126 {
+                self.delivery.moveSelection(by: event.keyCode == 125 ? 1 : -1, in: self.queue.visibleRecents)
+                let next = self.delivery.selected(in: self.queue.visibleRecents).flatMap(Take.init)
+                if next != self.audition.take { self.audition.expand(next) }
+                return nil
+            }
+            if flags == .command, let key = event.charactersIgnoringModifiers, key == "s" || key == "r",
+               let row = self.delivery.selected(in: self.queue.visibleRecents) {
+                if !event.isARepeat {
+                    if key == "s" { self.delivery.save(row) } else { self.delivery.reveal(row) }
+                }
+                return nil
+            }
+            return event
+        }
+        delivery.dismiss = { [weak self] in self?.popover.performClose(nil) }
+        queue.start()
+        observeStatus()
+    }
+
+    private func diagnose() {
+        popover.performClose(nil)
+        Task {
+            let report = await Diagnostics.report(checkout: checkout, store: store)
+            guard !terminating else { return }
+            let alert = NSAlert()
+            alert.messageText = "Keyframe diagnostics"
+            let connection: String
+            do {
+                try await controller.ensureReady()
+                connection = "Connected to the local collection on port 18746."
+            } catch {
+                connection = error.localizedDescription
+            }
+            guard !terminating else { return }
+            alert.informativeText = connection + "\n\n" + report
+            NSApp.activate()
+            alert.runModal()
+        }
+    }
+
+    private func openWorkbench(_ clip: String?) {
+        guard !opening else { return }
+        opening = true
+        popover.performClose(nil)
+        Task {
+            defer { opening = false }
+            do {
+                let url = try await controller.workbench(clip: clip)
+                guard !terminating else { return }
+                guard NSWorkspace.shared.open(url) else {
+                    throw ServiceError(message: "Check your default browser.")
+                }
+            } catch {
+                guard !terminating else { return }
+                let alert = NSAlert()
+                alert.messageText = "Couldn’t open Workbench"
+                alert.informativeText = error.localizedDescription
+                NSApp.activate()
+                alert.runModal()
+            }
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if drained { return .terminateNow }
+        guard !terminating else { return .terminateCancel }
+        popover.performClose(nil)
+        audition.hide()
+        if queue.items.contains(where: { $0.failure == nil }) {
+            let alert = NSAlert()
+            alert.messageText = "Finish processing before quitting?"
+            alert.informativeText = "Keyframe will quit after the queue finishes. New drops will be disabled."
+            alert.addButton(withTitle: "Finish and Quit")
+            alert.addButton(withTitle: "Cancel Quit").keyEquivalent = "\u{1b}"
+            NSApp.activate()
+            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        }
+        // Keep the main run loop available to the queue until the last poll.
+        terminating = true
+        status.stopAcceptingDrops()
+        Task {
+            await queue.finish()
+            await controller.shutdown()
+            drained = true
+            sender.terminate(nil)
+        }
+        return .terminateCancel
+    }
+
+    private func observeStatus() {
+        withObservationTracking {
+            status.update(busy: queue.busy, completed: queue.unread)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeStatus() }
+        }
+    }
+
+    private func toggle() {
+        guard !terminating else { return }
+        if popover.isShown {
+            popover.performClose(nil)
+            return
+        }
+        queue.opened()
+        restoreAudition()
+        popover.show(relativeTo: status.button.bounds, of: status.button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    private func restoreAudition() {
+        if let take = audition.take {
+            audition.expand(delivery.selected(in: queue.visibleRecents).flatMap(Take.init) == take ? take : nil)
+        }
+    }
+
+    func popoverWillClose(_ notification: Notification) { audition.hide() }
+    func applicationWillTerminate(_ notification: Notification) { audition.hide() }
+    func applicationWillHide(_ notification: Notification) { audition.hide() }
+
+    func applicationDidUnhide(_ notification: Notification) {
+        if popover.isShown && audition.player == nil { restoreAudition() }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        queue.closed()
+    }
+
+    private func choose() {
+        popover.performClose(nil)
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Import"
+        NSApp.activate()
+        panel.begin { [weak self] result in
+            if NSApp.isActive { NSApp.deactivate() }
+            guard result == .OK else { return }
+            self?.queue.enqueue(panel.urls)
+        }
+    }
+}

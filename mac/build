@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+configuration=${1:-debug}
+case "$configuration" in
+    debug|release) ;;
+    *) echo 'Usage: ./mac/build [debug|release]' >&2; exit 2 ;;
+esac
+swift build -c "$configuration"
+app=.build/Keyframe.app
+mkdir -p "$app/Contents/MacOS"
+# Replace the executable by rename so a running instance keeps its own image.
+cp "$(swift build -c "$configuration" --show-bin-path)/Keyframe" "$app/Contents/MacOS/Keyframe.new"
+mv "$app/Contents/MacOS/Keyframe.new" "$app/Contents/MacOS/Keyframe"
+cp Info.plist "$app/Contents/"
+plutil -insert Checkout -string "$(cd .. && pwd -P)" "$app/Contents/Info.plist"
+
+# Finder does not inherit the developer shell. Capture only absolute tool
+# directories in the ignored local bundle. Missing web tools are optional.
+tools=/usr/bin:/bin:/usr/sbin:/sbin
+for tool in ffmpeg ffprobe node; do
+    location=$(type -P "$tool" || true)
+    [[ "$location" == /* && "$location" != *:* ]] || continue
+    directory=${location%/*}
+    case ":$tools:" in
+        *":$directory:"*) ;;
+        *) tools="$directory:$tools" ;;
+    esac
+done
+plutil -insert ToolPath -string "$tools" "$app/Contents/Info.plist"
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+echo "$PWD/$app"

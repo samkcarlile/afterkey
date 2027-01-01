@@ -1,0 +1,114 @@
+import Foundation
+import Testing
+@testable import Keyframe
+
+private actor TestService: RecordingService {
+    private(set) var calls: [String] = []
+    private var failRender = true
+    private var processing = true
+
+    func recents() -> [Recent] {
+        [Recent(id: "good", name: "good", duration: 6, results: [
+            "kasper": RecordingResult(id: "result", noteCount: 0, audioAvailable: true)
+        ])]
+    }
+
+    func upload(_ url: URL) throws -> String {
+        let name = url.lastPathComponent
+        calls.append("upload \(name)")
+        if name == "bad" { throw ServiceError(message: "Unable to decode audio") }
+        return name
+    }
+
+    func submit(_ clip: String) -> String {
+        calls.append("submit \(clip)")
+        return clip
+    }
+
+    func progress(_ job: String) -> Job {
+        calls.append("poll \(job)")
+        if job == "repair", failRender {
+            failRender = false
+            return Job(status: .error, stage: "error", message: "MIDI available", results: ["kasper": "result"])
+        }
+        if job == "slow", processing {
+            processing = false
+            return Job(status: .running, stage: "processing", message: "Processing", results: [:])
+        }
+        return Job(status: .done, stage: "done", message: "Ready", results: ["kasper": "result"])
+    }
+}
+
+@MainActor
+private func waitUntil(_ condition: () -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while !condition() {
+        try #require(ContinuousClock.now < deadline)
+        try await Task.sleep(for: .milliseconds(5))
+    }
+}
+
+@MainActor @Test
+func batchSkipsDuplicateAndContinuesPastBadInput() async throws {
+    let service = TestService()
+    let queue = JobQueue(service: service)
+    let good = URL(filePath: "/good")
+    queue.enqueue([URL(filePath: "/bad"), good, good])
+    #expect(queue.items.map(\.stage) == ["Queued", "Queued · next"])
+    try await waitUntil { !queue.busy }
+    #expect(await service.calls == ["upload bad", "upload good", "submit good", "poll good"])
+    #expect(queue.items.map(\.failure) == ["Unable to decode audio"])
+    #expect(queue.recents.first?.kasper?.noteCount == 0)
+    #expect(queue.reusedID == "good")
+    #expect(queue.unread)
+    queue.opened()
+    #expect(!queue.unread)
+    queue.dismiss(try #require(queue.items.first))
+    #expect(queue.items.isEmpty)
+}
+
+@MainActor @Test
+func retryUsesImportedClip() async throws {
+    let service = TestService()
+    let queue = JobQueue(service: service)
+    queue.enqueue([URL(filePath: "/repair")])
+    try await waitUntil { !queue.busy }
+    let failed = try #require(queue.items.first)
+    #expect(failed.failure == "MIDI available")
+    queue.retry(failed)
+    try await waitUntil { !queue.busy }
+    #expect(queue.items.isEmpty)
+    #expect(await service.calls == [
+        "upload repair", "submit repair", "poll repair", "submit repair", "poll repair"
+    ])
+}
+
+@MainActor @Test
+func redropReplacesPreviousFailure() async throws {
+    let service = TestService()
+    let queue = JobQueue(service: service)
+    let url = URL(filePath: "/repair")
+    queue.enqueue([url])
+    try await waitUntil { !queue.busy }
+    #expect(queue.items.first?.failure == "MIDI available")
+    queue.enqueue([url])
+    #expect(queue.items.count == 1)
+    try await waitUntil { !queue.busy }
+    #expect(queue.items.isEmpty)
+}
+
+@MainActor @Test
+func recentRunsWithoutUploadAcrossDismissal() async throws {
+    let service = TestService()
+    let queue = JobQueue(service: service)
+    let recent = Recent(id: "slow", name: "Slow", duration: 6, results: [:])
+    queue.opened()
+    queue.run(recent)
+    queue.run(recent)
+    try await waitUntil { queue.items.first?.stage == "Processing" }
+    queue.closed()
+    try await waitUntil { !queue.busy }
+    #expect(await service.calls == ["submit slow", "poll slow", "poll slow"])
+    #expect(queue.unread)
+    #expect(queue.reusedID == nil)
+}
