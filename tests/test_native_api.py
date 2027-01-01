@@ -133,3 +133,23 @@ def test_render_failure_keeps_inference_reuse_evidence(jobs, monkeypatch):
         assert state["results"]["kasper"]
         assert state["cached"] == {"kasper": reused}
     assert calls == ["kasper"]
+
+
+def test_recents_repairs_missing_midi_once_per_deletion(library, monkeypatch):
+    client, clip = library
+    version = save_version(clip, 1)
+    path = store.DATA / "clips" / clip["id"] / "results" / version["id"] / "notes.mid"
+    original = path.read_bytes()
+    writes = []
+
+    def write(notes, target):
+        writes.append(target)
+        midi(notes, target)
+
+    monkeypatch.setattr(results, "midi", write)
+    for count in (1, 2):
+        path.unlink()
+        [row] = client.get("/api/recents").raise_for_status().json()
+        assert row["results"]["kasper"]["note_count"] == 1
+        assert path.read_bytes() == original
+        assert len(writes) == count

@@ -15,10 +15,14 @@ from .locations import cache_root
 from .samples import ROOT
 from .store import digest, load, save
 
+SUPPORTED_MODELS = ("kasper", "transkun")
+
 
 def models():
     return {
-        p.parent.name: load(p) for p in sorted(ROOT.glob("adapters/*/options.json"))
+        name: load(path)
+        for name in SUPPORTED_MODELS
+        if (path := ROOT / "adapters" / name / "options.json").is_file()
     }
 
 
@@ -81,7 +85,7 @@ def verify_weights(model, checkpoint=None):
 
 def stages(model, config=None):
     """Pinned inputs determine reuse. Verify actual assets before inference."""
-    if model not in ("kasper", "transkun"):
+    if model not in SUPPORTED_MODELS:
         raise ValueError("Unknown model")
     base = ROOT / "adapters" / model
     options = load(base / "options.json")

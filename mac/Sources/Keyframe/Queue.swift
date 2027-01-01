@@ -47,10 +47,6 @@ final class JobQueue {
     private var revision = 0
     private(set) var recentRevision = 0
 
-    convenience init(store: URL, port: Int = 18746) {
-        self.init(service: Client(store: store, port: port))
-    }
-
     init(service: any RecordingService, pending: Pending? = nil) {
         self.pending = pending
         self.service = service

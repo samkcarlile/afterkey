@@ -165,3 +165,7 @@ Smoke passed. Inspected 1440×900 and 950×730 synthetic views. Loop 5s tracked 
 ### Keyframe phase 12 · Verify adapter assets and isolate inference, decoding and render caches
 
 Both real workers ran against four isolated synthetic conditions. Every curated baselines/v1 metric matched and all eight note arrays were identical to Phase 9. A Kasper onset threshold of 0.3 on fluid-room.m4a regenerated notes with two member cache hits. The independent ensemble verifier confirmed 336 notes across 3901 frames. Review led to binding cache digests to keys, verifying extracted weights and keeping diagnostics usable with broken storage. Tests exercise damaged probabilities, invalid upstream state and saved history with missing adapter metadata. Model smoke passed (51 Python and 25 Bun), as did four adapter option tests, mac/doctor and 33 Swift tests including synthetic delivery and audition. No live library changes.
+
+### Keyframe final review
+
+A synthetic legacy version with missing MIDI caused Recents to generate the export twice. Bypassing the summary cache for missing files restored the original bytes once per deletion, including repeated deletions. Consolidated supported model names and removed an unused native queue initializer. Model smoke passed with 52 Python and 25 Bun tests. All 33 Swift checks passed with isolated service, library, audition and delivery fixtures.

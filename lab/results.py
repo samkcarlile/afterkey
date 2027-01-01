@@ -14,7 +14,7 @@ from .audio import SR, midi, synth
 from .locations import cache_root
 from .samples import ROOT
 from .store import atomic, digest, load, lock, save
-from .workers import WorkerError, inference_key
+from .workers import SUPPORTED_MODELS, WorkerError, inference_key
 
 
 class RenderError(RuntimeError):
@@ -64,7 +64,7 @@ def published(clip, key):
     result = read_predictions(_destination(clip, key) / "result.json")
     if (
         result
-        and result.get("model") in ("kasper", "transkun")
+        and result.get("model") in SUPPORTED_MODELS
         and result.get("id") == key
         and result.get("clip") == clip["id"]
     ):
@@ -145,7 +145,7 @@ def ready_result(clip, key):
 
 def default_keys(clip):
     keys = {}
-    for model in ("kasper", "transkun"):
+    for model in SUPPORTED_MODELS:
         try:
             keys[model] = current_key(clip, inference_key(clip, model))
         except (OSError, ValueError, WorkerError):
@@ -155,15 +155,16 @@ def default_keys(clip):
 
 def _stamp(path):
     info = path.stat()
-    return info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    return info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_dev
 
 
 @lru_cache(maxsize=4096)
-def _summary(path, manifest_stamp, midi_stamp):
-    # Retain only small metadata. Replacements, edits and deletions invalidate
-    # the entry, and listening availability is checked separately on each read.
-    key = path.parent.name
-    clip = {"id": path.parents[2].name}
+def _cached_summary(clip_id, key, manifest_stamp, midi_stamp):
+    # Both file stamps participate in the cache key. Never cache a missing file.
+    return _summary({"id": clip_id}, key)
+
+
+def _summary(clip, key):
     result = midi_result(clip, key)
     if result:
         return {
@@ -195,9 +196,9 @@ def history(clip, *, summaries=False):
                 try:
                     midi_stamp = _stamp(path.with_name("notes.mid"))
                 except FileNotFoundError:
-                    midi_result(clip, key)
-                    midi_stamp = _stamp(path.with_name("notes.mid"))
-                result = _summary(path, stamp, midi_stamp)
+                    result = _summary(clip, key)
+                else:
+                    result = _cached_summary(clip["id"], key, stamp, midi_stamp)
             else:
                 result = midi_result(clip, key)
         except OSError:
