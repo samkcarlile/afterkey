@@ -7,6 +7,7 @@
   - [x] Light/dark mode — treat the current appearance as light mode and design a genuinely dark theme.
 
 ## UI Polish
+- [ ] Match the Sound app icon and popover title icon to the selected accent color. Keep the menu bar symbol and its activity states unchanged.
 - [x] Add subtle animations, transitions, and loading/progress indicators throughout.
 - [x] Refine menu bar icon states while preserving the existing design.
   - [x] Subtle motion to indicate transcription progress.
@@ -15,6 +16,7 @@
 ## Performance
 - [x] Improve piano roll scrolling performance, particularly during rapid scrolling.
 - [x] Complete the [P0–P5 performance plan](performance-plan.md) and [record release measurements](../EXPERIMENTS.md#p5--final-release-comparison).
+- [ ] Investigate jitter when scrolling Recent on a 120 Hz display. Use Instruments to measure frame presentation in the live popover with synthetic recordings. Compare steady trackpad scrolling and momentum with and without a list refresh. See the [scrolling benchmark](../EXPERIMENTS.md#2027-01-01--recent-list-scrolling).
 - [ ] Publish each Kasper result as soon as it is ready. Compare first MIDI and total batch time against P5, including mixed hits, failure recovery and exact MIDI bytes.
 - [ ] Profile device playback latency, SwiftUI frame pacing and energy use with Instruments on synthetic recordings. Separate idle, paused, playing and scrubbing costs.
 - [ ] Benchmark cold and warm Recent refreshes above 4,096 recordings before considering a persistent index. Verify freshness after CLI and workbench writes.

@@ -1,5 +1,28 @@
 # Experiment log
 
+## 2027-01-01 · Recent list scrolling
+
+Tested release revision `e49dd77` in an isolated copy on a 120 Hz display.
+A click-through NSPanel hosted the SwiftUI panel with ten synthetic ready
+rows. The probe supplied MIDI bytes locally, retained real export handling
+and sent a three-pixel wheel event directly to the scroll view on each
+display-link callback, reversing every 80 ticks. Two 2.8-second passes per
+condition alternated steady scrolling with a stress case that refreshed the
+same rows every 80 ticks. Median offset change was three points throughout.
+
+| Variant | Callback count per pass | Longest gap per pass |
+| --- | --- | --- |
+| Original, steady | 336 / 333 | 16.5 / 22.3 ms |
+| Original, refreshing | 318 / 316 | 36.6 / 32.0 ms |
+| Retain MIDI handles, steady | 337 / 331 | 13.8 / 26.7 ms |
+| Retain MIDI handles, refreshing | 319 / 319 | 40.8 / 36.0 ms |
+
+Median callback spacing was 8.33 ms throughout. Keeping the handles visible
+during revalidation did not reliably reduce stalls. Discarded that change.
+These numbers measure main-thread callback spacing. Actual frame presentation,
+trackpad momentum and the live popover still need profiling. The stress case
+refreshes more often than a settled list does in normal use.
+
 ## 2027-01-01 · Afterkey rename
 
 Built and verified the signed local release bundle. The native tests covered
