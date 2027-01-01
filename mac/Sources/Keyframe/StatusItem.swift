@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class StatusItem: NSObject {
-    private let item = NSStatusBar.system.statusItem(withLength: 32)
+    private let item = NSStatusBar.system.statusItem(withLength: 25)
     var button: NSStatusBarButton { item.button! }
     private let onClick: () -> Void
     private let target = AudioDropView(frame: .zero)
@@ -84,7 +84,7 @@ enum StatusGlyph {
     private static func image(busy: Bool, active: Int? = nil) -> NSImage {
         let image = NSImage(size: NSSize(width: 24, height: 18), flipped: false) { _ in
             NSColor.black.setFill()
-            for (x, y, width) in [(1, 3, 8), (7, 8, 9), (12, 13, 9)] {
+            for (x, y, width) in [(2, 3, 8), (8, 8, 9), (13, 13, 9)] {
                 let rect = NSRect(x: x, y: y, width: width, height: 3)
                 NSBezierPath(roundedRect: rect, xRadius: 1, yRadius: 1).fill()
             }

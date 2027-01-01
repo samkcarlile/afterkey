@@ -21,10 +21,10 @@ func statusGlyphUsesStaticTemplatesWhenIdleOrMotionIsReduced() throws {
 
 @MainActor @Test
 func completionDotUsesTheCurrentAccentAndClears() throws {
-    let view = AudioDropView(frame: NSRect(x: 0, y: 0, width: 32, height: 22))
+    let view = AudioDropView(frame: NSRect(x: 0, y: 0, width: 25, height: 22))
     func sample() throws -> NSColor {
         let bitmap = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 22,
+            bitmapDataPlanes: nil, pixelsWide: 25, pixelsHigh: 22,
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
             isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
         ))
@@ -32,7 +32,7 @@ func completionDotUsesTheCurrentAccentAndClears() throws {
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
         view.draw(view.bounds)
-        return try #require(bitmap.colorAt(x: 24, y: 16))
+        return try #require(bitmap.colorAt(x: 21, y: 16))
     }
 
     view.showsCompletion = true
@@ -51,7 +51,7 @@ func menuDropOverlayForwardsEdgeClicksAndStillAcceptsFiles() throws {
         override func mouseDown(with event: NSEvent) { events.append(event.type) }
         override func mouseUp(with event: NSEvent) { events.append(event.type) }
     }
-    let button = Button(frame: NSRect(x: 0, y: 0, width: 32, height: 22))
+    let button = Button(frame: NSRect(x: 0, y: 0, width: 25, height: 22))
     let overlay = AudioDropView(frame: button.bounds)
     button.addSubview(overlay)
     overlay.clickButton = button
@@ -60,7 +60,7 @@ func menuDropOverlayForwardsEdgeClicksAndStillAcceptsFiles() throws {
     func click(at y: CGFloat) throws {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try #require(NSEvent.mouseEvent(
-                with: type, location: NSPoint(x: 16, y: y), modifierFlags: [], timestamp: 0,
+                with: type, location: NSPoint(x: button.bounds.midX, y: y), modifierFlags: [], timestamp: 0,
                 windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
             if type == .leftMouseDown { overlay.mouseDown(with: event) }
             else { overlay.mouseUp(with: event) }
