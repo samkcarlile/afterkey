@@ -1,4 +1,8 @@
-# Afterkey
+<h1 align="center">
+  <img src="docs/afterkey.png" width="128" height="128" alt="">
+  <br>
+  Afterkey
+</h1>
 
 Turn a piano recording into MIDI on an Apple Silicon Mac. Drop a take on the
 menu bar, listen to the transcription alongside the original, then drag the
