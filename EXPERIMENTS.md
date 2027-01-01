@@ -1,5 +1,24 @@
 # Experiment log
 
+## 2027-01-01 · Keyframe Phase 5
+
+[Build, everyday use and isolated checks](mac/Launch.md). Used disposable stores, generated AAC and offline audio rendering. No personal collection, login change or DAW session used.
+
+- **Launch and diagnostics.** Both debug and optimized ad hoc bundles passed strict signature verification. LaunchServices with only system directories in PATH started the API, created a matching marker, accepted a silent two-second AAC and quit with the port free. No terminal-launched service or browser required. This approximates a fresh login. The existing desktop session remained open.
+- **Ownership.** Concurrent discovery started one usable service. A second controller attached and quit without stopping the API or frontend. A foreign HTTP server recorded exactly GET /api/health and stayed alive. A different collection received no upload. Missing API Python failed with setup guidance. With web dependencies unavailable, delivery still returned the same MIDI. The first Vite CLI test left a listener alive. Stopped the test listener and added an explicit stdin watcher. Repeated service and release checks confirmed both ports closed. Identity probes protect against accidental conflicts. A malicious local listener or a port swap between requests remains outside this check.
+- **Conversion and restart.** The native pasteboard reader and queue accepted the Phase 3 synthetic Study pair. Enqueued a renamed byte copy while the first take showed Processing, followed by corrupt AAC and another valid file. Only the corrupt item failed. Two recent rows, 41 and 20 notes. Save As with an injected destination matched the named exports (SHA-256 prefixes 528267647a8b and 702f644a3c85). Restarting the controller and dropping the renamed copy produced the same ID, first-poll completion, unchanged raw prediction modification time and identical bytes. Repeated the release test under a macOS process profile denying outbound IP except localhost. This checked reuse without disabling networking system-wide. The UI badge alone remains a first-poll inference.
+- **Crash.** In a separate offline store seeded an interrupted ID for a six-second AAC at 40 s. Killed only the test app once the worker log appeared. Its API drained the 30-note job and released the port. Relaunch cleared the marker without changing result.json modification time. Unimported files need another drop.
+- **Quit during work.** Held the scratch worker lock, requested termination, saw both buttons, selected Cancel Quit and requested termination again. The app remained alive with the marker present. Selected Finish and Quit, released the lock and verified MIDI publication, marker removal, exit status zero and port closure. Accessibility calls timed out as the dialog disappeared, so cancellation has weaker evidence than the final exit.
+- **Workbench.** Opened the controller’s link in a named isolated browser. The 41-note take was selected among two same-name recordings. Ran Transkun noext there and saw 32 notes and the enabled MIDI control. Closed the test session. The default browser handoff itself was not automated.
+- **Regression.** Normal Swift tests passed. With delivery and service fixtures, 23 tests passed including silent audition, switching, pause, dismissal, drag pasteboard and export. The opt-in releaseConversion test passed separately. Isolated smoke passed with 12 Python passes, one opt-in skip, the existing Starlette warning, seven Bun passes, Ruff, Biome, typecheck and build.
+
+| Physical check | Evidence and limits |
+|---|---|
+| Finder | Prior closed-icon drop and outbound copy confirmed in Phases 2 and 3. Phase 5 used file URLs on a private pasteboard. No physical repeat, live drag during playback, device swap or VoiceOver session. |
+| Logic Pro | Installed and closed. No disposable arrangement or safe cross-app drag available through app-scoped automation. Region import unverified. |
+| Bitwig Studio | Stable and beta installed and closed. No disposable arrangement or safe cross-app drag. Region import unverified independently. |
+| Direct Voice Memos | No isolated synthetic memo available. Kept the personal library closed. Temporary file URL accepted in tests, promise-only rejected. Drag to Finder first. |
+
 ## 2027-01-01 · Keyframe Phase 4
 
 [Native reproduction and controls](mac/Audition.md). Built and verified the signed debug bundle. Used the isolated Phase 3 pair of same-name AAC excerpts with 20 and 41 Kasper notes. All 17 Swift tests passed with the fixture. Normal runs skip the two API tests. Isolated smoke passed with 12 Python passes, one opt-in skip, a Starlette deprecation warning, seven Bun passes, Ruff, Biome, typecheck and build.

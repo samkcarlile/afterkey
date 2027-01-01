@@ -1,0 +1,99 @@
+# Keyframe on this Mac
+
+From the configured checkout, run `./mac/doctor` then `./mac/build release`.
+The script verifies the ad hoc signature. Reveal the printed path with
+Finder’s ⇧⌘G. Double-click Keyframe.app and look for the three staggered
+notes in the menu bar. Keep the checkout in place. The ignored bundle
+records its location and the tool directories available at build time.
+Rebuild after moving the checkout or changing FFmpeg or Node. This is
+a local build. Distribution remains deferred.
+
+Drop local audio on the icon or click to import. For Voice Memos, drag to
+Finder first. A promised file alone won’t work. Leave temporary files in
+place until imported. Each row offers a MIDI grip, Save As and Reveal
+for completed results. See [audition controls](Audition.md). Use **Open in
+Workbench** on a row to compare that exact recording with Transkun. The
+footer opens the selected take and the top menu opens the workbench home.
+
+## If something goes wrong
+
+- **Diagnostics…** checks the API connection, checkout, tools, samples
+  and worker prerequisites. The read-only command `./mac/doctor` checks
+  local prerequisites without starting the app. Follow [setup](../README.md)
+  for missing tools. Static checks cannot guarantee an inference will succeed.
+- Keyframe checks service name, major, readiness and the local collection
+  marker on 127.0.0.1 port 18746. It starts the checkout API if needed.
+  Port 5173 is used only on demand. The workbench must serve its expected
+  title and proxy health for the same store. A conflict leaves the listener
+  alone. Check the other instance and its PIANO_LAB_DATA, then retry.
+  These checks distinguish installations and do not authenticate local processes.
+- The default store is the checkout’s ignored .lab. No browser, Vite or
+  internet connection is required for conversion once set up. If web tools
+  are missing, keep using MIDI export. Owned service output is discarded.
+  The lab’s normal worker logs stay in the private store.
+- Dismissal stops audition and leaves the queue running. **Cancel Quit**
+  keeps the app open. **Finish and Quit** stops accepting drops and waits
+  through queued work. Attached services remain running. Owned Vite stops
+  on quit. The owned API can outlive the app until outstanding jobs finish.
+- On relaunch Keyframe checks private clip ID markers in
+  `keyframe-pending/` inside the store against published recents. Older
+  or incomplete jobs use the API’s existing cache and job coordination.
+  Drop files again if the import never reached a marker. Explicit worker
+  errors offer Retry. A lost server during polling can require Retry too.
+  “Already transcribed” still means completion on the first poll.
+
+## Isolated release checks
+
+Start with Keyframe closed, ports 18746 and 5173 free and no other Vite
+instance for this checkout. Run from the root with a fresh scratch store.
+The clean launch uses LaunchServices, a minimal PATH and a silent AAC.
+The conversion test uses two synthetic six-second AACs, the native
+pasteboard reader, queue and service controller, with no device playback.
+
+```sh
+set -e
+./mac/build release
+codesign --verify --strict mac/.build/Keyframe.app
+swift mac/clean-launch.swift
+swift test --package-path mac
+PIANO_LAB_DATA="$(mktemp -d)" ./smoke
+
+D=$(mktemp -d)
+export PIANO_LAB_DATA="$D/store"
+mkdir "$D/store" "$D/A" "$D/B" "$D/Copy"
+./piano fixtures
+ffmpeg -loglevel error -ss 49 -t 6 -i "$D/store/suite/fluid-room.m4a" "$D/A/Study.m4a"
+ffmpeg -loglevel error -ss 24 -t 6 -i "$D/store/suite/fluid-room.m4a" "$D/B/Study.m4a"
+cp "$D/A/Study.m4a" "$D/Copy/Renamed.m4a"
+echo broken > "$D/Bad.m4a"
+KEYFRAME_RELEASE_FIXTURE="$D" swift test --package-path mac --filter releaseConversion
+
+.venv/bin/python -m uvicorn lab.api:app --host 127.0.0.1 --port 18746 > "$D/api.log" 2>&1 &
+api_pid=$!
+trap 'kill "$api_pid" || true' EXIT
+curl --retry 6 --retry-connrefused -fsS http://127.0.0.1:18746/api/health > "$D/health.json"
+kill -0 "$api_pid"
+KEYFRAME_DELIVERY_FIXTURE="$D" KEYFRAME_SERVICE_FIXTURE=1 swift test --package-path mac
+kill "$api_pid"
+trap - EXIT
+```
+
+To inspect the link during releaseConversion, create `$D/inspect` before
+that test. Open the URL written to `$D/link` in a named test session within
+150 seconds. Look for the 41-note result. Rename inspect to inspected to
+end the wait. Close only the test session.
+
+For a physical check launch with
+`open -n --env PIANO_LAB_DATA="$D/store" mac/.build/Keyframe.app` after
+the test API exits. Use disposable arrangements and no playback. Drag the
+41-note grip separately into Logic and Bitwig and verify the imported
+region. Check direct Voice Memos only with a known synthetic memo. See
+[release evidence](../EXPERIMENTS.md#2027-01-01--keyframe-phase-5).
+
+## Git history
+
+The earlier uncommitted package and server are needed. This checkout already
+includes both integration patches. On a separate copy with the original Phase
+3 files, apply [Phase 4](../docs/keyframe-phase4.patch) first and
+[Phase 5](../docs/keyframe-phase5.patch) second, using `git apply --check`
+before each. The patches contain only edits to previously untracked files.

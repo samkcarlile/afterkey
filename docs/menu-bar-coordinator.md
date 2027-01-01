@@ -16,17 +16,18 @@ Paste the following into a new Codex session in this checkout. Reuse it once per
 | 2. Native drop and queue | Waiting | Pending |
 | 3. MIDI delivery | Waiting | Pending |
 | 4. Audition | **Done** | [Offline alignment, lifecycle and native inspection](../EXPERIMENTS.md#2027-01-01--keyframe-phase-4) |
-| 5. Everyday launch and release check | **Next** | Pending |
+| 5. Everyday launch and release check | **Done** | [Local launch, offline conversion, recovery and manual limits](../EXPERIMENTS.md#2027-01-01--keyframe-phase-5) |
 
-**Latest handoff · 2027-01-01 · Phase 4 complete.** Preserve all uncommitted Phases 1–3, including lab/jobs.py, tests/test_shared.py and the native package. No backend, worker or web edits in Phase 4.
+**Latest handoff · 2027-01-01 · Phase 5 implemented.** [Release evidence and manual limits](../EXPERIMENTS.md#2027-01-01--keyframe-phase-5) · [local launch and reproduction](../mac/Launch.md). Distribution remains deferred.
 
-- Added Playback, Audition, PianoRoll and Transport in mac/Sources/Keyframe and three matching test files for playback, audition and roll. App, Panel, Client and MIDIDrag were untracked. Their Phase 4 edits are applied locally and recorded in [a patch](keyframe-phase4.patch) to keep earlier work out of the commit. Do not reapply in this checkout.
-- [Controls and setup](../mac/Audition.md) · [alignment, silence, both appearances, memory and limitations](../EXPERIMENTS.md#2027-01-01--keyframe-phase-4). Passed `./mac/build`, `codesign --verify mac/.build/Keyframe.app`, `swift test --package-path mac`, `KEYFRAME_DELIVERY_FIXTURE="$D" swift test --package-path mac` (all 17 with fixture) and `PIANO_LAB_DATA="$(mktemp -d)" ./smoke`. Test app and API stopped.
-- **Start Phase 5** by inspecting the live package and the service identity check in Client. Split service lifecycle and packaging as assigned below. Test with disposable stores and projects. Carry Logic, Bitwig and direct Voice Memos separately. Keep Finder fallback. Reuse remains inferred from first-poll completion. Recheck drag during playback, physical output changes and VoiceOver where possible.
+- Preserved uncommitted Phases 1–3 and the applied Phase 4 edits. The new [Phase 5 patch](keyframe-phase5.patch) records changes to the previously untracked build script, README, App, Client, Panel, Queue and StatusItem. Both patches are already applied here. Neither phase commit by itself contains the earlier package or backend.
+- Added ServiceController, Pending, Diagnostics, mac/service.py, mac/workbench.mjs, mac/doctor, mac/clean-launch.swift and native tests. No API, worker or web source changes in this phase.
+- Passed `./mac/doctor`, `./mac/build release`, strict codesign verification, `swift mac/clean-launch.swift`, `swift test --package-path mac`, the combined delivery and service fixtures, separate offline releaseConversion and isolated `./smoke`. Test services and browser session stopped.
+- Remaining physical acceptance needs a fresh login, disposable Logic and Bitwig arrangements and a synthetic Voice Memos item. Use Finder first meanwhile. Check drag while playing, VoiceOver and device changes if available. The badge still infers reuse from first-poll completion.
 
 **Paste into the next session**
 
-> Coordinate Phase 5 only of the Keyframe macOS menu bar app. Read AGENTS.md, docs/menu-bar-design.md, docs/menu-bar-coordinator.md, web/API.md, mac/README.md and mac/Audition.md. Preserve uncommitted Phases 1–3 and the applied Phase 4 integration. Delegate backend discovery, child lifecycle and workbench launch to one agent and packaging, diagnostics and clean-launch testing to another. Own integration, polish, documentation and release acceptance. Use isolated synthetic fixtures. Test Logic, Bitwig and direct Voice Memos separately where safe. Run native checks and smoke, record limitations, update the ledger and handoff, and commit only Phase 5 changes. Leave distribution deferred.
+> Recheck only the outstanding physical acceptance items for Keyframe Phase 5. Read AGENTS.md, docs/menu-bar-design.md, docs/menu-bar-coordinator.md and mac/Launch.md. Preserve the uncommitted earlier phases and both applied integration patches. Use a disposable store, synthetic AAC and empty projects. Record Logic, Bitwig and direct Voice Memos separately. Keep distribution deferred and commit only new acceptance evidence or Phase 5 fixes.
 
 ## Phase assignments and exit checks
 

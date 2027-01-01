@@ -1,0 +1,64 @@
+#!/bin/bash
+# Read-only prerequisites. Do not install packages, inspect recordings or
+# include local paths and collection identifiers in the diagnostic output.
+set -eu
+cd "$(dirname "$0")/.."
+failed=0
+check() {
+    local label=$1
+    shift
+    if "$@" >/dev/null 2>&1; then
+        echo "OK    $label"
+    else
+        echo "Check    $label"
+        failed=1
+    fi
+}
+
+writable() {
+    local dir=${PIANO_LAB_DATA:-"$PWD/.lab"}
+    while [[ ! -e "$dir" && "$dir" == /* ]]; do
+        dir=${dir%/*}
+        [[ -n "$dir" ]] || dir=/
+    done
+    [[ -d "$dir" && -w "$dir" && -x "$dir" ]]
+}
+kasper() {
+    [[ -s adapters/kasper/upstream/infer.py &&
+       -d adapters/kasper/weights/audio_to_midi_checkpoints_v0.7.0_ensemble/150000 ]] &&
+        adapters/kasper/.venv/bin/python -IB -c 'import modelutil, importlib.util as u; assert u.find_spec("jax")'
+}
+grand() {
+    local key
+    for ((key=21;key<=108;key+=3)); do
+        [[ -s ".lab/samples/salamander/$key.mp3" ]] || return 1
+    done
+}
+frontend() {
+    [[ -s web/node_modules/vite/bin/vite.js ]] &&
+        node -e '
+            const [major, minor] = process.versions.node.split(".").map(Number)
+            const supported = major === 20 && minor >= 19 || major === 22 && minor >= 12 || major > 22
+            process.exit(supported ? 0 : 1)
+        '
+}
+transkun() {
+    [[ -x adapters/transkun/.venv/bin/python &&
+       -s adapters/transkun/upstream/transkun/ModelTransformer.py &&
+       -s adapters/transkun/weights/noext.pt && -s adapters/transkun/weights/noext.conf ]]
+}
+
+check 'Writable collection' writable
+check 'API environment' .venv/bin/python -B -c 'import mac.service'
+check 'FFmpeg' ffmpeg -version
+check 'ffprobe' ffprobe -version
+check 'Kasper ensemble and Rust decoder' kasper
+check 'Grand piano samples' grand
+if ((failed)); then
+    echo 'Check permissions, FFmpeg and ./setup. Rebuild with ./mac/build after moving tools.'
+fi
+echo
+echo 'Workbench only'
+check 'Node and Vite' frontend
+check 'Transkun environment and weights' transkun
+exit "$failed"
