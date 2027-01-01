@@ -16,7 +16,11 @@ Mac. No account or API key is required.
 
 ## Setup
 
-Afterkey builds from source. Use **macOS 15 or later** on Apple Silicon with
+On your development Mac, follow the setup below and use `./mac/install` for
+everyday use and updates. For release testing or distribution, use the
+[standalone DMG](mac/Beta.md), which runs without a checkout and includes Kasper only.
+
+To build from source, use **macOS 15 or later** on Apple Silicon with
 the following tools on your PATH.
 
 - Xcode Command Line Tools with Swift 6, Git and curl
