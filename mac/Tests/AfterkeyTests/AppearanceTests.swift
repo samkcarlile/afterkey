@@ -8,7 +8,7 @@ func panelDefaultsAndSavedPreferences() throws {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let settings = PanelPreferences(defaults: defaults)
-    #expect(settings.mode == .dark && settings.accent == .green)
+    #expect(settings.mode == .dark && settings.accent == .blue)
     settings.showingSettings = true
     settings.mode = .light
     settings.accent = .violet

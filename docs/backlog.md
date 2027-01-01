@@ -3,7 +3,7 @@
 ## Features
 - [x] Clipboard import — paste copied audio into the open menu bar panel to start transcription.
 - [x] Settings page — accessible via the top-right ⋯ menu.
-  - [x] Customizable app accent color (default green).
+  - [x] Customizable app accent color (default blue).
   - [x] Light/dark mode — treat the current appearance as light mode and design a genuinely dark theme.
 
 ## UI Polish

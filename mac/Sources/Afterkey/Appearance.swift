@@ -13,6 +13,7 @@ enum PanelMode: String, CaseIterable {
 }
 
 enum Accent: String, CaseIterable {
+    static let defaultAccent: Accent = .blue
     case green = "Green", teal = "Teal", blue = "Blue", violet = "Violet",
          pink = "Pink", orange = "Orange"
 
@@ -48,7 +49,7 @@ final class PanelPreferences {
             if let value = previous?.string(forKey: key) { defaults.set(value, forKey: key) }
         }
         mode = PanelMode(rawValue: defaults.string(forKey: "panelMode") ?? "") ?? .dark
-        accent = Accent(rawValue: defaults.string(forKey: "panelAccent") ?? "") ?? .green
+        accent = Accent(rawValue: defaults.string(forKey: "panelAccent") ?? "") ?? .defaultAccent
     }
 }
 
@@ -138,8 +139,8 @@ struct PanelSettings: View {
                 if Distribution.packaged { Button("Kasper Setup…", action: setup) }
                 Button("Restore Defaults") {
                     preferences.mode = .dark
-                    preferences.accent = .green
-                }.disabled(preferences.mode == .dark && preferences.accent == .green)
+                    preferences.accent = .defaultAccent
+                }.disabled(preferences.mode == .dark && preferences.accent == .defaultAccent)
             }
         }.padding(18)
     }
