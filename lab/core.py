@@ -1,14 +1,18 @@
 """Shared file-based experiment store. No network access."""
 
+import fcntl
 import hashlib
 import json
+import os
 import platform
 import shutil
 import subprocess
 import sys
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 
 import psutil
@@ -16,17 +20,41 @@ import soundfile as sf
 
 from .audio import SR, convert, crop, from_midi, match_level, midi, synth
 from .metrics import score
-from .samples import DATA, ROOT
+from .samples import DATA as DEFAULT_DATA
+from .samples import ROOT
+
+# An isolated collection can still use the checkout's read-only instrument bank.
+DATA = Path(os.environ.get("PIANO_LAB_DATA") or DEFAULT_DATA).resolve()
 
 
 def load(path):
     return json.loads(Path(path).read_text())
 
 
+@contextmanager
+def atomic(path):
+    suffix = ".tmp" if path.suffix == ".json" else path.suffix
+    tmp = path.with_name(f".{uuid.uuid4().hex}{suffix}")
+    try:
+        yield tmp
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def save(path, obj):
-    tmp = path.with_suffix("." + uuid.uuid4().hex)
-    tmp.write_text(json.dumps(obj, indent=2, allow_nan=False))
-    tmp.replace(path)
+    with atomic(path) as tmp:
+        tmp.write_text(json.dumps(obj, indent=2, allow_nan=False))
+
+
+@contextmanager
+def _lock(name):
+    # Share reservations with CLI processes. Closing the file releases the lock.
+    locks = DATA / ".locks"
+    locks.mkdir(parents=True, exist_ok=True)
+    with (locks / name).open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
 
 
 def digest(*parts):
@@ -68,31 +96,46 @@ def inspect(path):
 def prepare(path, start=0, end=None, kind="real", name=None):
     path = Path(path)
     sha = digest(path)
+    with _lock("source-" + sha):
+        return _prepare(path, sha, start, end, kind, name or path.name)
+
+
+def _prepare(path, sha, start, end, kind, name):
     ident = digest(sha, float(start), float(end) if end is not None else None, kind, 1)[
         :20
     ]
     folder = DATA / "clips" / ident
     folder.mkdir(parents=True, exist_ok=True)
-    if (folder / "clip.json").exists() and (folder / "input.wav").exists():
-        clip = load(folder / "clip.json")
-        if clip.get("playback_lufs") != -24 or not (folder / "original.wav").exists():
-            x, _ = sf.read(folder / "input.wav")
-            sf.write(folder / "original.wav", match_level(x, -24), SR)
-            clip["playback_lufs"] = -24
-            save(folder / "clip.json", clip)
-        return clip
     src = DATA / "sources" / sha
     src.parent.mkdir(exist_ok=True)
     if not src.exists():
-        shutil.copyfile(path, src)
+        with atomic(src) as tmp:
+            shutil.copyfile(path, tmp)
+    manifest = folder / "clip.json"
+    audio = folder / "input.wav"
+    original = folder / "original.wav"
+    clip = load(manifest) if manifest.exists() else None
+    if clip and audio.exists():
+        if clip.get("playback_lufs") != -24 or not original.exists():
+            x, _ = sf.read(audio)
+            with atomic(original) as tmp:
+                sf.write(tmp, match_level(x, -24), SR)
+            clip["playback_lufs"] = -24
+            save(manifest, clip)
+        return clip
+    if clip:
+        name = clip["name"]
     meta = inspect(src)
-    convert(src, folder / "input.wav", start, end)
-    x, _ = sf.read(folder / "input.wav")
-    sf.write(folder / "original.wav", match_level(x, -24), SR)
-    meta["format"]["filename"] = name or path.name
+    with atomic(audio) as tmp:
+        convert(src, tmp, start, end)
+    x, _ = sf.read(audio)
+    with atomic(original) as tmp:
+        sf.write(tmp, match_level(x, -24), SR)
+    meta["format"]["filename"] = name
     clip = {
         "id": ident,
-        "name": name or path.name,
+        "name": name,
+        "full_recording": kind == "real" and start == 0 and end is None,
         "playback_lufs": -24,
         "kind": kind,
         "start": start,
@@ -100,7 +143,7 @@ def prepare(path, start=0, end=None, kind="real", name=None):
         "source": sha,
         "metadata": meta,
     }
-    save(folder / "clip.json", clip)
+    save(manifest, clip)
     return clip
 
 
@@ -155,75 +198,191 @@ def worker(model, jobs, config, progress):
     }
 
 
-def run(clips, model, config=None, refresh=False, progress=print):
+class RenderError(RuntimeError):
+    """The result and MIDI are published, but the listening copy failed."""
+
+
+def _fingerprint(model):
     if model not in models():
         raise ValueError("Unknown model")
     base = ROOT / "adapters" / model
-    config = config or {}
-    fingerprint = digest(
+    return digest(
         *sorted(
             p
             for p in base.iterdir()
             if p.suffix in (".py", ".json", ".lock", ".txt", ".sh")
         )
     )
+
+
+@lru_cache(maxsize=128)
+def _audio_digest(audio, device, inode, size, modified, changed):
+    # Reuse canonical hashes across models and recent-list refreshes.
+    return digest(audio)
+
+
+def inference_key(clip, model, config=None, *, fingerprint=None):
+    audio = DATA / "clips" / clip["id"] / "input.wav"
+    stat = audio.stat()
+    audio_hash = _audio_digest(
+        audio,
+        stat.st_dev,
+        stat.st_ino,
+        stat.st_size,
+        stat.st_mtime_ns,
+        stat.st_ctime_ns,
+    )
+    return digest(model, audio_hash, config or {}, fingerprint or _fingerprint(model))
+
+
+def _renderer():
+    return digest(ROOT / "lab/audio.py", ROOT / "lab/samples.py")
+
+
+def _destination(clip, key):
+    return DATA / "clips" / clip["id"] / "results" / key
+
+
+def _predictions(path):
+    try:
+        raw = load(path)
+        if isinstance(raw["notes"], list) and all(
+            0 <= n["start"] < n["end"]
+            and 21 <= n["pitch"] <= 108
+            and 0 <= n["velocity"] <= 127
+            for n in raw["notes"]
+        ):
+            return raw
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def _published(clip, key):
+    result = _predictions(_destination(clip, key) / "result.json")
+    if result and result.get("id") == key and result.get("clip") == clip["id"]:
+        return result
+    return None
+
+
+def midi_result(clip, key):
+    dest = _destination(clip, key)
+    try:
+        with (dest / "notes.mid").open("rb") as f:
+            if f.read(4) == b"MThd":
+                return _published(clip, key)
+    except FileNotFoundError:
+        pass
+    return None
+
+
+def rendered(clip, key, result):
+    if not result or result.get("renderer") != _renderer():
+        return False
+    try:
+        info = sf.info(_destination(clip, key) / "piano.wav")
+        return info.samplerate == SR and info.frames == round(SR * clip["duration"])
+    except (OSError, sf.SoundFileError):
+        return False
+
+
+def ready_result(clip, key):
+    result = midi_result(clip, key)
+    return result if rendered(clip, key, result) else None
+
+
+def mark_cached(clip, key):
+    # Preserve the workbench's most recently used order without rendering again.
+    with _lock("result-" + key):
+        result = ready_result(clip, key)
+        if result:
+            result["cached"] = True
+            save(_destination(clip, key) / "result.json", result)
+        return result
+
+
+def _cached(clip, key):
+    folder = DATA / "cache" / key
+    try:
+        profile = load(folder / "profile.json")
+        raw = _predictions(folder / "raw.json")
+        if isinstance(profile, dict) and raw:
+            return profile | raw
+    except (FileNotFoundError, ValueError):
+        pass
+    # A published result contains the predictions too, even if the cache was lost.
+    return _published(clip, key)
+
+
+def _publish(clip, result, refresh):
+    key = result["id"]
+    dest = _destination(clip, key)
+    dest.mkdir(exist_ok=True, parents=True)
+    notes = result["notes"]
+    with atomic(dest / "notes.mid") as tmp:
+        midi(notes, tmp)
+    previous = _published(clip, key)
+    if refresh or not rendered(clip, key, previous) or previous["notes"] != notes:
+        try:
+            with atomic(dest / "piano.wav") as tmp:
+                sf.write(tmp, synth(notes, clip["duration"]), SR)
+        except Exception as exc:
+            with _lock("result-" + key):
+                save(dest / "result.json", result | {"renderer": None})
+            raise RenderError("Audio rendering failed. MIDI is available.") from exc
+    result["renderer"] = _renderer()
+    with _lock("result-" + key):
+        save(dest / "result.json", result)
+
+
+def run(clips, model, config=None, refresh=False, progress=print):
+    with _lock("worker"):
+        return _run(clips, model, config or {}, refresh, progress)
+
+
+def _run(clips, model, config, refresh, progress):
+    fingerprint = _fingerprint(model)
     jobs = {}
     outputs = []
+    predictions = {}
     for clip in clips:
-        audio = DATA / "clips" / clip["id"] / "input.wav"
-        key = digest(model, digest(audio), config, fingerprint)
-        folder = DATA / "cache" / key
-        folder.mkdir(parents=True, exist_ok=True)
-        if (
-            refresh
-            or not (folder / "profile.json").exists()
-            or not (folder / "raw.json").exists()
-        ):
-            jobs[key] = (audio, folder)
-        outputs.append((clip, key, folder))
+        key = inference_key(clip, model, config, fingerprint=fingerprint)
+        outputs.append((clip, key))
+        if key in predictions:
+            continue
+        if not refresh and (cached := _cached(clip, key)):
+            predictions[key] = cached
+            jobs.pop(key, None)
+        else:
+            audio = DATA / "clips" / clip["id"] / "input.wav"
+            pending = DATA / "cache" / key / "pending"
+            pending.mkdir(parents=True, exist_ok=True)
+            (pending / "raw.json").unlink(missing_ok=True)
+            jobs[key] = (audio, pending)
     if jobs:
         progress(f"{model} · processing {len(jobs)} clip(s)")
         profile = worker(model, list(jobs.values()), config, progress)
-        for _, folder in jobs.values():
-            load(folder / "raw.json")
-            save(folder / "profile.json", profile)
+        for key, (_, pending) in jobs.items():
+            path = pending / "raw.json"
+            raw = _predictions(path)
+            if not raw:
+                raise ValueError(f"Invalid worker output {pending}")
+            predictions[key] = profile | raw
+            path.replace(pending.parent / "raw.json")
+            save(pending.parent / "profile.json", profile)
     results = []
-    for clip, key, folder in outputs:
-        raw = load(folder / "raw.json")
-        notes = raw["notes"]
-        if any(
-            not (
-                0 <= n["start"] < n["end"]
-                and 21 <= n["pitch"] <= 108
-                and 0 <= n["velocity"] <= 127
-            )
-            for n in notes
-        ):
-            raise ValueError(f"Invalid worker output {folder}")
+    for clip, key in outputs:
         result = dict(
+            predictions[key],
             id=key,
             model=model,
             clip=clip["id"],
             requested=config,
             fingerprint=fingerprint,
             cached=key not in jobs,
-            **load(folder / "profile.json"),
-            **raw,
         )
         progress(f"{model} · rendering {clip['name']}")
-        dest = DATA / "clips" / clip["id"] / "results" / key
-        dest.mkdir(exist_ok=True, parents=True)
-        midi(notes, dest / "notes.mid")
-        if (
-            refresh
-            or not (dest / "piano.wav").exists()
-            or not (dest / "result.json").exists()
-            or load(dest / "result.json").get("renderer")
-            != digest(ROOT / "lab/audio.py", ROOT / "lab/samples.py")
-        ):
-            sf.write(dest / "piano.wav", synth(notes, clip["duration"]), SR)
-        result["renderer"] = digest(ROOT / "lab/audio.py", ROOT / "lab/samples.py")
-        save(dest / "result.json", result)
+        _publish(clip, result, refresh)
         results.append(result)
     return results
 

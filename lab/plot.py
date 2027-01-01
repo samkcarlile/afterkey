@@ -2,9 +2,8 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import stft
 
-from .core import load
+from .core import DATA, load
 from .metrics import match
-from .samples import DATA
 
 
 def plot(clip, tracks, path, start=0, end=None):

@@ -3,7 +3,8 @@ import json
 import soundfile as sf
 
 from .audio import SR, degrade, midi, note, synth
-from .samples import BANKS, DATA
+from .core import DATA
+from .samples import BANKS
 
 
 def fixture():
