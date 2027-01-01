@@ -12,6 +12,20 @@
 - **Workbench.** Opened the controller’s link in a named isolated browser. The 41-note take was selected among two same-name recordings. Ran Transkun noext there and saw 32 notes and the enabled MIDI control. Closed the test session. The default browser handoff itself was not automated.
 - **Regression.** Normal Swift tests passed. With delivery and service fixtures, 23 tests passed including silent audition, switching, pause, dismissal, drag pasteboard and export. The opt-in releaseConversion test passed separately. Isolated smoke passed with 12 Python passes, one opt-in skip, the existing Starlette warning, seven Bun passes, Ruff, Biome, typecheck and build.
 
+### Phase 5 physical recheck
+
+The operator reported the following results after the isolated 41-note Study run. Automated pointer drags showed a Study URL on the drag pasteboard but did not establish delivery even to the empty Finder control. The DAW results below come from manual testing. Imported note counts were not reported separately.
+
+| Check | Operator result |
+|---|---|
+| Logic Pro | MIDI drag worked. |
+| Bitwig Studio | MIDI drag worked. |
+| Direct Voice Memos | Failed. Follow-up deferred by request. Drag to Finder first. The failure mechanism is unknown. |
+| Drag during audition, VoiceOver and device change | Reported good. |
+| Fresh login | Pending. Verified the local signature and revealed the hidden bundle with `open -R mac/.build/Keyframe.app` in the existing session. |
+
+#### Original release checks
+
 | Physical check | Evidence and limits |
 |---|---|
 | Finder | Prior closed-icon drop and outbound copy confirmed in Phases 2 and 3. Phase 5 used file URLs on a private pasteboard. No physical repeat, live drag during playback, device swap or VoiceOver session. |
