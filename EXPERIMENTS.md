@@ -22,7 +22,7 @@ The operator reported the following results after the isolated 41-note Study run
 | Bitwig Studio | MIDI drag worked. |
 | Direct Voice Memos | Failed. Follow-up deferred by request. Drag to Finder first. The failure mechanism is unknown. |
 | Drag during audition, VoiceOver and device change | Reported good. |
-| Fresh login | Pending. Verified the local signature and revealed the hidden bundle with `open -R mac/.build/Keyframe.app` in the existing session. |
+| Fresh login | Passed. The operator confirmed that launching Keyframe.app from Finder after login worked without first opening a terminal or browser. Conversion was tested separately in an isolated store. |
 
 #### Original release checks
 

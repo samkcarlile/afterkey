@@ -16,18 +16,18 @@ Paste the following into a new Codex session in this checkout. Reuse it once per
 | 2. Native drop and queue | Waiting | Pending |
 | 3. MIDI delivery | Waiting | Pending |
 | 4. Audition | **Done** | [Offline alignment, lifecycle and native inspection](../EXPERIMENTS.md#2027-01-01--keyframe-phase-4) |
-| 5. Everyday launch and release check | **Partial** | [Fresh login pending. Direct Voice Memos deferred](../EXPERIMENTS.md#2027-01-01--keyframe-phase-5) |
+| 5. Everyday launch and release check | **Done** | [Fresh login passed. Direct Voice Memos deferred](../EXPERIMENTS.md#phase-5-physical-recheck) |
 
-**Latest handoff · 2027-01-01 · Phase 5 physical recheck.** [Operator results](../EXPERIMENTS.md#phase-5-physical-recheck) · [local launch and reproduction](../mac/Launch.md). Distribution remains deferred.
+**Latest handoff · 2027-01-01 · Phase 5 complete.** [Operator results](../EXPERIMENTS.md#phase-5-physical-recheck) · [local launch and reproduction](../mac/Launch.md). Distribution remains deferred.
 
 - Preserved uncommitted Phases 1–3 and the applied Phase 4 edits. The new [Phase 5 patch](keyframe-phase5.patch) records changes to the previously untracked build script, README, App, Client, Panel, Queue and StatusItem. Both patches are already applied here. Neither phase commit by itself contains the earlier package or backend.
 - Added ServiceController, Pending, Diagnostics, mac/service.py, mac/workbench.mjs, mac/doctor, mac/clean-launch.swift and native tests. No API, worker or web source changes in this phase.
 - Passed `./mac/doctor`, `./mac/build release`, strict codesign verification, `swift mac/clean-launch.swift`, `swift test --package-path mac`, the combined delivery and service fixtures, separate offline releaseConversion and isolated `./smoke`. Test services and browser session stopped.
-- Updated EXPERIMENTS.md and this ledger only. Operator confirmed Logic and Bitwig separately, drag during audition, VoiceOver and device changes. Direct Voice Memos failed and is deferred. Use Finder first. Verified the signature with `codesign --verify --strict mac/.build/Keyframe.app` and revealed the app in Finder. Fresh login remains open.
+- Updated EXPERIMENTS.md and this ledger only. Operator confirmed Logic and Bitwig separately, drag during audition, VoiceOver and device changes. Direct Voice Memos failed and is deferred. Use Finder first. Verified the signature with `codesign --verify --strict mac/.build/Keyframe.app` and revealed the app in Finder. The operator confirmed Finder launch after a fresh login.
 
-**Paste into the next session**
+**Follow-up**
 
-> Resume only the Phase 5 fresh-login check. In Finder use ⇧⌘G and enter `~/Documents/piano-audio-to-midi/mac/.build/` from the standard checkout location. Launch Keyframe.app before opening a terminal or browser. Check the menu bar and service readiness. Finder defaults to the personal store, so reserve conversion testing for an isolated store. Preserve earlier edits and both patches. Commit only new acceptance evidence or Phase 5 fixes. Leave direct Voice Memos and distribution deferred.
+No Phase 5 checks remain open. If direct Voice Memos import is revisited, reproduce the failed drop with a disposable synthetic memo in an isolated store. Preserve earlier edits and both applied patches.
 
 ## Phase assignments and exit checks
 
