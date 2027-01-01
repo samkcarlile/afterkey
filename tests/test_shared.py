@@ -250,7 +250,7 @@ def test_renamed_after_restart(client, tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "worker", predict)
     health = client.get("/api/health").json()
     assert health == {
-        "service": "keyframe",
+        "service": "afterkey",
         "api_major": 1,
         "collection_id": health["collection_id"],
         "ready": True,
@@ -288,7 +288,7 @@ with TestClient(api.app) as client:
     assert calls == []
 
 
-@pytest.mark.skipif(os.getenv("KEYFRAME_MODELS") != "1", reason="opt-in local workers")
+@pytest.mark.skipif(os.getenv("AFTERKEY_MODELS") != "1", reason="opt-in local workers")
 def test_actual_models(client):
     from lab.audio import crop, synth
     from lab.suite import fixture

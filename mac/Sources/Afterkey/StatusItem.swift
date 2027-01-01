@@ -17,7 +17,7 @@ final class StatusItem: NSObject {
         button.target = self
         button.action = #selector(toggle)
         button.sendAction(on: .leftMouseDown)
-        button.setAccessibilityLabel("Keyframe")
+        button.setAccessibilityLabel("Afterkey")
         // The status window stays alive when the popover is closed. A drop
         // here forwards URLs without activating the app or opening a window.
         target.frame = button.bounds
@@ -46,7 +46,7 @@ final class StatusItem: NSObject {
 
     func update(busy: Bool, completed: Bool) {
         let state = busy ? "Processing" : completed ? "Queue finished" : "Drop audio here"
-        button.toolTip = "Keyframe — \(state)"
+        button.toolTip = "Afterkey — \(state)"
         button.setAccessibilityValue(state)
         target.showsCompletion = !busy && completed
         if processing && busy { return }
@@ -56,7 +56,7 @@ final class StatusItem: NSObject {
 
     @objc private func motionChanged(_ notification: Notification? = nil) {
         animation?.cancel()
-        let frames = StatusGlyph.frames(busy: processing,
+        let frames = StatusGlyph.frames(busy: processing, completed: target.showsCompletion,
                                         reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         button.image = frames[0]
         guard frames.count > 1 else { return }
@@ -74,24 +74,42 @@ final class StatusItem: NSObject {
 @MainActor
 enum StatusGlyph {
     private static let idle = [image(busy: false)]
+    private static let finished = [image(busy: false, completed: true)]
     private static let still = [image(busy: true)]
     private static let pulse = (0..<3).map { image(busy: true, active: $0) }
 
-    static func frames(busy: Bool, reduceMotion: Bool) -> [NSImage] {
-        busy ? (reduceMotion ? still : pulse) : idle
+    static func frames(busy: Bool, completed: Bool = false, reduceMotion: Bool) -> [NSImage] {
+        guard busy else { return completed ? finished : idle }
+        return reduceMotion ? still : pulse
     }
 
-    private static func image(busy: Bool, active: Int? = nil) -> NSImage {
+    private static func image(busy: Bool, completed: Bool = false, active: Int? = nil) -> NSImage {
         let image = NSImage(size: NSSize(width: 24, height: 18), flipped: false) { _ in
-            NSColor.black.setFill()
-            for (x, y, width) in [(2, 3, 8), (8, 8, 9), (13, 13, 9)] {
-                let rect = NSRect(x: x, y: y, width: width, height: 3)
-                NSBezierPath(roundedRect: rect, xRadius: 1, yRadius: 1).fill()
+            // Trace at menu bar scale. The wave continues into the middle note.
+            let mark = NSBezierPath()
+            mark.lineWidth = 2
+            mark.lineCapStyle = .round
+            mark.move(to: NSPoint(x: 3, y: 7))
+            mark.curve(to: NSPoint(x: 7, y: 12),
+                       controlPoint1: NSPoint(x: 5, y: 7), controlPoint2: NSPoint(x: 5, y: 12))
+            mark.curve(to: NSPoint(x: 11, y: 6),
+                       controlPoint1: NSPoint(x: 9, y: 12), controlPoint2: NSPoint(x: 9, y: 6))
+            mark.curve(to: NSPoint(x: 15, y: 9),
+                       controlPoint1: NSPoint(x: 13, y: 6), controlPoint2: NSPoint(x: 13, y: 9))
+            mark.line(to: NSPoint(x: 21, y: 9))
+            mark.move(to: NSPoint(x: 15, y: 13))
+            mark.line(to: NSPoint(x: 21, y: 13))
+            if !busy {
+                // Reserve the right end for the separately tinted completion dot.
+                mark.move(to: NSPoint(x: 15, y: 5))
+                mark.line(to: NSPoint(x: completed ? 16 : 21, y: 5))
             }
+            NSColor.black.setStroke()
+            mark.stroke()
             if busy {
-                for (index, x) in [14, 18, 22].enumerated() {
-                    NSColor.black.withAlphaComponent(active == nil || index == active ? 1 : 0.45).setFill()
-                    NSBezierPath(ovalIn: NSRect(x: x, y: 3, width: 2, height: 2)).fill()
+                for (index, x) in [14, 17, 20].enumerated() {
+                    NSColor.black.withAlphaComponent(active == nil || index == active ? 1 : 0.4).setFill()
+                    NSBezierPath(ovalIn: NSRect(x: x, y: 4, width: 2, height: 2)).fill()
                 }
             }
             return true
@@ -146,7 +164,7 @@ final class AudioDropView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         // Draw separately so AppKit can still tint the template bars for the menu bar.
         if showsCompletion {
-            let dot = NSBezierPath(ovalIn: NSRect(x: bounds.midX + 6, y: bounds.midY - 8, width: 5, height: 5))
+            let dot = NSBezierPath(ovalIn: NSRect(x: bounds.midX + 6.5, y: bounds.midY - 6, width: 4, height: 4))
             accent.setFill()
             dot.fill()
             NSColor.labelColor.withAlphaComponent(0.35).setStroke()

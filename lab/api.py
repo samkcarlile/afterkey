@@ -58,7 +58,7 @@ def health():
     except (OSError, ValueError):
         raise HTTPException(503, "Collection unavailable")
     return {
-        "service": "keyframe",
+        "service": "afterkey",
         "api_major": 1,
         "collection_id": ident,
         "ready": True,
@@ -217,12 +217,12 @@ def progress(key: str):
 
 @app.get("/api/clips/{ident}/results/{key}")
 def selected_result(
-    ident: str, key: str, x_keyframe_playback: str | None = Header(None)
+    ident: str, key: str, x_afterkey_playback: str | None = Header(None)
 ):
     root = directory(ident)
     checked(root / "results", key, "result.json")
     clip = read_clip(root)
-    local = x_keyframe_playback == "local"
+    local = x_afterkey_playback == "local"
     result = results.ready_result(clip, key) if local else results.published(clip, key)
     if not result:
         raise HTTPException(404, "Result unavailable")

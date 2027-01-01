@@ -32,7 +32,7 @@ stop_api() {
 }
 
 start_api "$D/native" api
-KEYFRAME_PERF="$D" swift test -c release --package-path mac --filter syntheticPerformance
+AFTERKEY_PERF="$D" swift test -c release --package-path mac --filter syntheticPerformance
 .venv/bin/python - "$D/api.log" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
@@ -48,7 +48,7 @@ for path in sorted(store.DATA.glob("clips/*/results/*/result.json")):
           "MIDI bytes", len(midi), hashlib.sha256(midi).hexdigest())
 PY
 if [[ ${1:-} == --panel ]]; then
-    KEYFRAME_PANEL_PERF="$D/native" swift test -c release --package-path mac --filter livePanelPerformance
+    AFTERKEY_PANEL_PERF="$D/native" swift test -c release --package-path mac --filter livePanelPerformance
 fi
 stop_api
 grep -hE 'peak_worker_rss_mb|batch_size' "$D"/native/cache/*/profile.json
@@ -94,7 +94,7 @@ shutil.copyfile(root/"original.wav",results.render_path(clip,"test",writing=True
 print("bytes per pair", 2*(root/"original.wav").stat().st_size)
 PY
 start_api "$D/import10" playback
-KEYFRAME_LONG_PERF="$D/import10" swift test -c release --package-path mac --filter longPlaybackPerformance
+AFTERKEY_LONG_PERF="$D/import10" swift test -c release --package-path mac --filter longPlaybackPerformance
 stop_api
 echo "Long playback WAV requests"
 grep -c '/audio/' "$D/playback.log" || true

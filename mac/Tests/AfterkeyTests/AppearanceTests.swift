@@ -1,6 +1,6 @@
 import SwiftUI
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 @MainActor @Test
 func panelDefaultsAndSavedPreferences() throws {
@@ -62,4 +62,20 @@ func panelBackgroundStaysLegibleOverOppositeBackdrop() throws {
         let rgb = try #require(sample.usingColorSpace(.sRGB))
         #expect(mode == .light ? rgb.brightnessComponent > 0.9 : rgb.brightnessComponent < 0.2)
     }
+}
+
+@MainActor @Test func upgradePreservesPreferencesWithoutOverwritingChanges() throws {
+    let suite = UUID().uuidString, previous = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let old = try #require(UserDefaults(suiteName: previous))
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        old.removePersistentDomain(forName: previous)
+    }
+    old.set("Light", forKey: "panelMode")
+    old.set("Blue", forKey: "panelAccent")
+    defaults.set("Orange", forKey: "panelAccent")
+    let settings = PanelPreferences(defaults: defaults, previous: old)
+    #expect(settings.mode == .light && settings.accent == .orange)
+    #expect(PanelPreferences(defaults: defaults).mode == .light)
 }

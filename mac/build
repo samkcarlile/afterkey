@@ -7,11 +7,12 @@ case "$configuration" in
     *) echo 'Usage: ./mac/build [debug|release]' >&2; exit 2 ;;
 esac
 swift build -c "$configuration"
-app=.build/Keyframe.app
-mkdir -p "$app/Contents/MacOS"
+app=.build/Afterkey.app
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp Resources/Afterkey.icns "$app/Contents/Resources/"
 # Replace the executable by rename so a running instance keeps its own image.
-cp "$(swift build -c "$configuration" --show-bin-path)/Keyframe" "$app/Contents/MacOS/Keyframe.new"
-mv "$app/Contents/MacOS/Keyframe.new" "$app/Contents/MacOS/Keyframe"
+cp "$(swift build -c "$configuration" --show-bin-path)/Afterkey" "$app/Contents/MacOS/Afterkey.new"
+mv "$app/Contents/MacOS/Afterkey.new" "$app/Contents/MacOS/Afterkey"
 cp Info.plist "$app/Contents/"
 plutil -insert Checkout -string "$(cd .. && pwd -P)" "$app/Contents/Info.plist"
 

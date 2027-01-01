@@ -6,8 +6,24 @@ import uuid
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1] / ".lab"
-SUPPORT = Path.home() / "Library/Application Support/Keyframe"
-CACHES = Path.home() / "Library/Caches/Keyframe"
+
+
+def support_root(home):
+    """Resume an existing library or unfinished copy without moving any files."""
+    parent = home / "Library/Application Support"
+    current, legacy = parent / "Afterkey", parent / "Keyframe"
+    for name in ("active", "Library/.migration.json"):
+        for folder in (current, legacy):
+            try:
+                (folder / name).lstat()
+            except FileNotFoundError:
+                continue
+            return folder
+    return current
+
+
+SUPPORT = support_root(Path.home())
+CACHES = Path.home() / "Library/Caches" / SUPPORT.name
 
 
 def stable_store():
@@ -15,14 +31,14 @@ def stable_store():
     library = SUPPORT / "Library"
     identity = library / "collection_id"
     if any(path.is_symlink() or not path.is_file() for path in (marker, identity)):
-        raise ValueError("Missing Keyframe library identity")
+        raise ValueError("Missing Afterkey library identity")
     expected = marker.read_text().strip()
     if (
         library.is_symlink()
         or uuid.UUID(expected).hex != expected
         or identity.read_text().strip() != expected
     ):
-        raise ValueError("Active Keyframe library mismatch")
+        raise ValueError("Active Afterkey library mismatch")
     return library.resolve()
 
 
@@ -71,4 +87,4 @@ if __name__ == "__main__":
     try:
         print(stable_store() if "--stable" in sys.argv else selected_store())
     except (OSError, ValueError):
-        sys.exit("Check Keyframe library selection and permissions.")
+        sys.exit("Check Afterkey library selection and permissions.")

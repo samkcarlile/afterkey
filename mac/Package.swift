@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "Keyframe",
+    name: "Afterkey",
     platforms: [.macOS(.v15)],
     targets: [
-        .executableTarget(name: "Keyframe"),
-        .testTarget(name: "KeyframeTests", dependencies: ["Keyframe"]),
+        .executableTarget(name: "Afterkey"),
+        .testTarget(name: "AfterkeyTests", dependencies: ["Afterkey"]),
     ]
 )

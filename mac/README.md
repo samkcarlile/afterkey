@@ -1,4 +1,4 @@
-# Keyframe for macOS
+# Afterkey for macOS
 
 [Install and troubleshoot](Launch.md) · [Audition controls](Audition.md) · [Project setup](../README.md#setup)
 
@@ -9,13 +9,13 @@ macOS 15 or later with Swift 6.
 
 ## Reproduce the Phase 2 check
 
-Start with port 18746 free and no previous Keyframe instance. Use one shell
+Start with port 18746 free and no previous Afterkey instance. Use one shell
 so the API and app point at the same temporary directory.
 
 ```bash
 set -e
 ./mac/build
-codesign --verify mac/.build/Keyframe.app
+codesign --verify mac/.build/Afterkey.app
 swift test --package-path mac
 PIANO_LAB_DATA="$(mktemp -d)" ./smoke
 
@@ -31,14 +31,14 @@ echo broken > "$D/Batch/02.m4a"
 api_pid=$!
 api=http://127.0.0.1:18746/api
 curl --retry 6 --retry-connrefused -fsS "$api/health" > "$D/health.json"
-.venv/bin/python -c 'import json,sys; assert json.load(open(sys.argv[1])) == dict(service="keyframe",ready=True,api_major=1,collection_id=open(sys.argv[2]).read().strip())' "$D/health.json" "$D/collection_id"
+.venv/bin/python -c 'import json,sys; assert json.load(open(sys.argv[1])) == dict(service="afterkey",ready=True,api_major=1,collection_id=open(sys.argv[2]).read().strip())' "$D/health.json" "$D/collection_id"
 curl -fsS -F file=@"$D/Existing.m4a" "$api/clips" > "$D/existing.json"
-open -n --env PIANO_LAB_DATA="$D" mac/.build/Keyframe.app
+open -n --env PIANO_LAB_DATA="$D" mac/.build/Afterkey.app
 open "$D/Drop"
 echo "$D/Batch"
 ```
 
-1. Drag Attack.m4a from Finder onto the closed staggered bars. Check focus,
+1. Drag Attack.m4a from Finder onto the menu bar waveform. Check focus,
    activity and the completion dot. Click to open. Existing.m4a should offer
    Transcribe. Opening clears the dot.
 2. Click the drop area. In the open panel use ⇧⌘G with the printed Batch
@@ -83,7 +83,7 @@ Use a fresh shell from the root with the app closed and port 18746 free.
 ```bash
 set -e
 ./mac/build
-codesign --verify mac/.build/Keyframe.app
+codesign --verify mac/.build/Afterkey.app
 D=$(mktemp -d)
 export PIANO_LAB_DATA="$D/store"
 mkdir "$D/store" "$D/A" "$D/B" "$D/Finder" "$D/Save"
@@ -96,7 +96,7 @@ from pathlib import Path
 import sys, time, httpx
 root = Path(sys.argv[1])
 api = httpx.Client(base_url="http://127.0.0.1:18746/api/", trust_env=False)
-assert api.get("health").json() == dict(service="keyframe", api_major=1, ready=True,
+assert api.get("health").json() == dict(service="afterkey", api_major=1, ready=True,
     collection_id=(root/"store/collection_id").read_text().strip())
 import subprocess
 for folder, start in [("A", "49"), ("B", "24")]:
@@ -111,9 +111,9 @@ for folder, start in [("A", "49"), ("B", "24")]:
     result = status["results"]["kasper"]
     (root/folder/"expected.mid").write_bytes((root/"store/clips"/clip/"results"/result/"notes.mid").read_bytes())
 PY
-KEYFRAME_DELIVERY_FIXTURE="$D" swift test --package-path mac
+AFTERKEY_DELIVERY_FIXTURE="$D" swift test --package-path mac
 open "$D/Finder"
-open -n --env PIANO_LAB_DATA="$PIANO_LAB_DATA" mac/.build/Keyframe.app
+open -n --env PIANO_LAB_DATA="$PIANO_LAB_DATA" mac/.build/Afterkey.app
 echo "$D/Save"
 ```
 

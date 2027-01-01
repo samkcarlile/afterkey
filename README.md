@@ -1,18 +1,18 @@
-# Keyframe
+# Afterkey
 
 Turn a piano recording into MIDI on an Apple Silicon Mac. Drop a take on the
 menu bar, listen to the transcription alongside the original, then drag the
 MIDI into your DAW. Open the browser workbench to compare two models or
 export a single passage.
 
-Keyframe runs locally after setup. Recordings and predictions stay on your
+Afterkey runs locally after setup. Recordings and predictions stay on your
 Mac. No account or API key is required.
 
 [Mac guide](mac/Launch.md) · [Browser workbench](docs/workbench.md) · [All docs](docs/README.md)
 
 ## Setup
 
-Keyframe builds from source. Use **macOS 15 or later** on Apple Silicon with
+Afterkey builds from source. Use **macOS 15 or later** on Apple Silicon with
 the following tools on your PATH.
 
 - Xcode Command Line Tools with Swift 6, Git and curl
@@ -34,10 +34,10 @@ The doctor checks the installation without opening any recordings.
 
 ```sh
 ./mac/install
-open "$HOME/Applications/Keyframe.app"
+open "$HOME/Applications/Afterkey.app"
 ```
 
-1. Drag a WAV, M4A, FLAC or MP3 file from Finder onto the three notes in the
+1. Drag a WAV, M4A, FLAC or MP3 file from Finder onto the waveform in the
    menu bar. For Voice Memos, drag to Finder first.
 2. Open the panel and select the finished take. The app uses Kasper by
    default. The first transcription can take extra time while JAX compiles.
@@ -46,12 +46,13 @@ open "$HOME/Applications/Keyframe.app"
    aligned with the recording.
 
 **Keep the checkout in place.** The installed app uses its backend and models.
-Quit Keyframe before updating. See [launch and troubleshooting](mac/Launch.md).
+Quit Afterkey before updating. See [launch and troubleshooting](mac/Launch.md)
+or [upgrading from Keyframe](mac/Launch.md#upgrading-from-keyframe).
 
 ## Compare models or export a passage
 
 Choose **Open in Workbench** on a take to compare Kasper and Transkun V2.
-For a standalone session, quit Keyframe, run `./dev` and open
+For a standalone session, quit Afterkey, run `./dev` and open
 [127.0.0.1:5173](http://127.0.0.1:5173). Press Ctrl-C to stop the servers.
 
 Choose **Run both**, drag a region on the timeline and enable **Loop**.

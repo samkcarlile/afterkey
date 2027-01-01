@@ -1,7 +1,7 @@
 import AppKit
 import Testing
 import UniformTypeIdentifiers
-@testable import Keyframe
+@testable import Afterkey
 
 private actor ClipboardService: RecordingService {
     private(set) var uploads: [URL] = []

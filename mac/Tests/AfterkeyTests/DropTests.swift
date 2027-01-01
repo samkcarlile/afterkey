@@ -1,6 +1,6 @@
 import AppKit
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 @MainActor @Test
 func acceptsTemporaryAudioURLsButNotPromises() throws {

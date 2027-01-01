@@ -1,4 +1,4 @@
-// Run "swift mac/clean-launch.swift" after ./mac/build. No active Keyframe
+// Run "swift mac/clean-launch.swift" after ./mac/build. No active Afterkey
 // instance or service may be present. Only the new instance is asked to quit.
 import AppKit
 
@@ -46,16 +46,16 @@ func test() async throws {
     let bundle: URL
     switch Array(CommandLine.arguments.dropFirst()) {
     case []:
-        bundle = URL(filePath: #filePath).deletingLastPathComponent().appending(path: ".build/Keyframe.app")
+        bundle = URL(filePath: #filePath).deletingLastPathComponent().appending(path: ".build/Afterkey.app")
     case ["--installed"]:
-        bundle = files.homeDirectoryForCurrentUser.appending(path: "Applications/Keyframe.app")
+        bundle = files.homeDirectoryForCurrentUser.appending(path: "Applications/Afterkey.app")
     default:
         throw Failure("Usage: swift mac/clean-launch.swift [--installed]")
     }
-    guard NSRunningApplication.runningApplications(withBundleIdentifier: "local.pianolab.Keyframe").isEmpty,
-          portFree() else { throw Failure("Quit Keyframe and free port 18746 first.") }
+    guard NSRunningApplication.runningApplications(withBundleIdentifier: "local.pianolab.Afterkey").isEmpty,
+          portFree() else { throw Failure("Quit Afterkey and free port 18746 first.") }
     _ = try run("/usr/bin/codesign", ["--verify", "--strict", bundle.path])
-    let scratch = files.temporaryDirectory.appending(path: "Keyframe \(UUID())")
+    let scratch = files.temporaryDirectory.appending(path: "Afterkey \(UUID())")
     try files.createDirectory(at: scratch, withIntermediateDirectories: false)
     let audio = scratch.appending(path: "silence.m4a")
     _ = try run("/usr/bin/env", ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
@@ -73,7 +73,7 @@ func test() async throws {
         }
         guard let expected = try? String(contentsOf: marker, encoding: .utf8),
               let health = try JSONSerialization.jsonObject(with: api("health")) as? [String: Any],
-              health["service"] as? String == "keyframe", health["api_major"] as? Int == 1,
+              health["service"] as? String == "afterkey", health["api_major"] as? Int == 1,
               health["ready"] as? Bool == true,
               health["collection_id"] as? String == expected.trimmingCharacters(in: .whitespacesAndNewlines)
         else { throw Failure("Fresh collection failed service verification.") }

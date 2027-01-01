@@ -1,5 +1,19 @@
 # Experiment log
 
+## 2027-01-01 · Afterkey rename
+
+Built and verified the signed local release bundle. The native tests covered
+the new service identity, workbench title, preferences and recovery markers.
+The Python suite checked library selection and migration. Both workers
+produced 40 notes on the six-second synthetic Salamander repeat. In the
+browser, switching from original to Kasper to Transkun crossed the five-second
+loop boundary with the playhead following the clock. A selection exported
+with an `MThd` header. Inspected the workbench at 1440×900 and 1050×740.
+
+Earlier entries use the current product name and command spelling for
+readability. Those checks ran with the former Keyframe builds. The archived
+patches retain their original contents.
+
 ## 2027-01-01 · Mac performance review
 
 At `9465b53` on Apple Silicon, Swift 6.1.2 release build. Used isolated stores and the synthetic Fluid room AAC. These are local spot measurements. The Swift harness used the native queue and owned loopback API, with offline playback and no visible popover. Model misses used empty local result and probability caches. The system and JIT caches were left intact.
@@ -12,9 +26,9 @@ At `9465b53` on Apple Silicon, Swift 6.1.2 release build. Used isolated stores a
 
 ## 2027-01-01 · Local Mac install
 
-In a disposable home, `./mac/install` installed and updated the release bundle and refused an unrelated directory named Keyframe.app. Installed in `~/Applications` and verified the signature with `codesign --verify --strict`. The installed copy passed `swift mac/clean-launch.swift --installed` with a minimal PATH, matching scratch collection, silent AAC import and clean shutdown. The checkout still supplies the backend and models.
+In a disposable home, `./mac/install` installed and updated the release bundle and refused an unrelated directory named Afterkey.app. Installed in `~/Applications` and verified the signature with `codesign --verify --strict`. The installed copy passed `swift mac/clean-launch.swift --installed` with a minimal PATH, matching scratch collection, silent AAC import and clean shutdown. The checkout still supplies the backend and models.
 
-## 2027-01-01 · Keyframe Phase 5
+## 2027-01-01 · Afterkey Phase 5
 
 [Build, everyday use and isolated checks](mac/Launch.md). Used disposable stores, generated AAC and offline audio rendering. No personal collection, login change or DAW session used.
 
@@ -40,7 +54,7 @@ The operator reported the following results after the isolated 41-note Study run
 | Bitwig Studio | MIDI drag worked. |
 | Direct Voice Memos | Failed. Follow-up deferred by request. Drag to Finder first. The failure mechanism is unknown. |
 | Drag during audition, VoiceOver and device change | Reported good. |
-| Fresh login | Passed. The operator confirmed that launching Keyframe.app from Finder after login worked without first opening a terminal or browser. Conversion was tested separately in an isolated store. |
+| Fresh login | Passed. The operator confirmed that launching Afterkey.app from Finder after login worked without first opening a terminal or browser. Conversion was tested separately in an isolated store. |
 
 #### Original release checks
 
@@ -51,7 +65,7 @@ The operator reported the following results after the isolated 41-note Study run
 | Bitwig Studio | Stable and beta installed and closed. No disposable arrangement or safe cross-app drag. Region import unverified independently. |
 | Direct Voice Memos | No isolated synthetic memo available. Kept the personal library closed. Temporary file URL accepted in tests, promise-only rejected. Drag to Finder first. |
 
-## 2027-01-01 · Keyframe Phase 4
+## 2027-01-01 · Afterkey Phase 4
 
 [Native reproduction and controls](mac/Audition.md). Built and verified the signed debug bundle. Used the isolated Phase 3 pair of same-name AAC excerpts with 20 and 41 Kasper notes. All 17 Swift tests passed with the fixture. Normal runs skip the two API tests. Isolated smoke passed with 12 Python passes, one opt-in skip, a Starlette deprecation warning, seven Bun passes, Ruff, Biome, typecheck and build.
 
@@ -60,7 +74,7 @@ The operator reported the following results after the isolated 41-note Study run
 - **Native inspection.** A temporary accessory build opened the popover and posted local key events. Only scratch WAVs were replaced with equal-length zeros for device output, then restored before the final fixture run. Inspected synthetic hosting-view captures with forced Aqua and Dark Aqua and a system window background. Down selected the 41-note take, Right sought one second, Space played, and 2 switched to MIDI. The clock moved from 1.552 to 2.245 s and the cursor advanced. Up stopped the old player and selected the 20-note take paused on Original. Escape while playing released the graph. After the close animation, reopening restored 0.363855 s paused. The termination callback stopped a playing graph. Held references reported inactive after row change, close and quit.
 - **Memory.** Sampled process resident size via mach_task_basic_info, 53,408 KiB before expansion and 77,920 / 78,064 / 77,888 KiB after 10 / 20 / 30 alternating loads following captures. No sustained growth in this short run. Long takes, physical device changes, live VoiceOver and physical drag during playback remain unverified.
 
-## 2027-01-01 · Keyframe Phase 3
+## 2027-01-01 · Afterkey Phase 3
 
 [Reproduction](mac/README.md#phase-3-midi-delivery). Fresh temporary store and verified loopback API. Two synthetic six-second fluid-room AAC excerpts uploaded as Study.m4a. Compared each full job result with notes.mid, the API and the named copy. No playback. The test build opened the popover automatically and started Save As in a scratch folder because the closed status item was inaccessible to automation. Initial panel and drag checks used regular app mode. Rechecked Down and ⌘R in accessory mode. The checkout retains normal launch behavior.
 
@@ -76,7 +90,7 @@ The operator reported the following results after the isolated 41-note Study run
 - **Bitwig Studio unverified.** Same cross-window limitation. Recheck independently in Phase 5. Neither DAW was launched.
 - Native tests include a unique pasteboard round trip with the live API fixture, external copy mask, cancellation, concurrent writers, edited and unsafe names, missing files and protection of canonical paths. The pasteboard test alone cannot verify a DAW import.
 
-## 2027-01-01 · Keyframe Phase 2
+## 2027-01-01 · Afterkey Phase 2
 
 [Build and reproduction commands](mac/README.md). Fresh temporary store, loopback API, matched health and collection marker. All inputs were generated from fluid-room.m4a. No listening or personal recordings. The first Finder drag onto the closed prototype printed `DROP ["Attack.m4a"] active false` and exited before popover work began.
 
@@ -90,9 +104,9 @@ The native picker check used a temporary copy that opened the popover at launch 
 
 The user repeated the closed Finder drop on the final signed bundle and confirmed Finder focus and the activity-to-completion dots. Attack completed with matching job and recent result IDs and audio available. No synthetic Voice Memos item was available. A native pasteboard test accepted a temporary .m4a URL, filtered a text URL and rejected promise-only metadata. This does not establish which representation Voice Memos supplies. Use Finder first.
 
-## 2027-01-01 · Keyframe Phase 1
+## 2027-01-01 · Afterkey Phase 1
 
-In separate temporary stores, `./smoke --models` scored 40 notes and onset F1 1.0 for each default worker on the six-second Salamander repeat excerpt. The opt-in API test (`KEYFRAME_MODELS=1 ./smoke`) synthesized the repeat section directly, uploaded it as a recording and verified 40 notes per model, default checkpoints, distinct result IDs and playable file headers. See [synthetic responses](web/API.md#example-responses). Adapter caches were available. This checks integration only, with no cold-start or accuracy comparison.
+In separate temporary stores, `./smoke --models` scored 40 notes and onset F1 1.0 for each default worker on the six-second Salamander repeat excerpt. The opt-in API test (`AFTERKEY_MODELS=1 ./smoke`) synthesized the repeat section directly, uploaded it as a recording and verified 40 notes per model, default checkpoints, distinct result IDs and playable file headers. See [synthetic responses](web/API.md#example-responses). Adapter caches were available. This checks integration only, with no cold-start or accuracy comparison.
 
 ## 2026-12-31 · Synthetic v1 · M4 Pro, macOS 15.8.3, Python 3.12.9, FFmpeg 8.1.2
 
@@ -148,39 +162,39 @@ Each row changes one parameter with `--models MODEL --config '{"MODEL":{"paramet
 
 Check quiet voices and octave additions on personally recorded acoustic material. Use corrected references from entire short excerpts and reserve other passages before tuning. Investigate stereo retention if phone channels differ substantially. [Sony hFT-Transformer](https://github.com/sony/hFT-Transformer) and [ByteDance piano_transcription](https://github.com/bytedance/piano_transcription) are potential additional baselines. Their public benchmarks do not establish an advantage on these recordings. Review weight terms before use. Prioritize listening before adding adapters or training.
 
-### Keyframe phase 6 · Protect edits and exact result delivery across retries and failures
+### Afterkey phase 6 · Protect edits and exact result delivery across retries and failures
 
 Reproduced truncated MIDI, stale flag saves and malformed manifests with synthetic inputs. Checked changed refresh and render failure against original MIDI and audio. Independent reviews prompted fixes for partial selection, drag identity and refresh retry. Smoke passed (16 Python, 13 Bun), 26 Swift tests passed. At 1440×900 and 950×730 inspected the synthetic roll. Loop 5s, 1/2/3 and X twice per model tracked the playhead across 4.744 → 0.423 s. Selection returned MThd. Physical drag and quit UI were not exercised.
 
-### Keyframe phase 7 · Keep saved versions discoverable independently of current defaults
+### Afterkey phase 7 · Keep saved versions discoverable independently of current defaults
 
 Checked legacy manifests with missing input, changed fingerprints and no inference cache. Both clients prefer the current default, then newest saved default, then newest override. Links pin exact model IDs. Review led to pinning selections before repair. The browser disabled a missing linked version and restored playback after rebuilding a deleted synthetic render. Smoke and Swift passed, including isolated owned and attached service tests after closing the development server.
 
-### Keyframe phase 8 · Add a verified copy-only migration and shared library selection
+### Afterkey phase 8 · Add a verified copy-only migration and shared library selection
 
 Interrupted a mixed synthetic copy and resumed it. Verified byte preservation, distinct service identity, unchanged source, edits, pending state, repeat import, reruns with evicted caches and refusal of unexpected destination contents. Independent review prompted stronger inventory checks and legacy render handling. Smoke passed. An initial combined Swift run reported one issue without captured detail. The isolated rerun and combined library and service suite passed (30 tests). No personal migration, activation or installation.
 
-### Keyframe phase 9 · Separate storage, workers, publication and experiment reporting
+### Afterkey phase 9 · Separate storage, workers, publication and experiment reporting
 
 The public lab.core facade and HTTP jobs use one pipeline. Synthetic CLI and queue requests shared one inference, invalid output released reservations, and cached reruns preserved files and timestamps. Independent review reproduced distinct versions collapsing in a batch with identical PCM. A per-recording lookup fixed both batch orders. Smoke passed and the expanded Python suite passed 29 tests. An isolated default bench matched every curated baselines/v1 metric for both adapters on all four conditions.
 
-### Keyframe phase 10 · Track submitted work and audition only the selected transcription
+### Afterkey phase 10 · Track submitted work and audition only the selected transcription
 
 The two-AAC release fixture ran real Kasper, recovered interrupted work and preserved MIDI across restart. Isolated service, library, drag pasteboard and offline audition checks passed. Fixed a flaky foreign-listener test by consuming the complete port line. Simulated an output change. Physical device swaps and Finder, Logic and Bitwig drags remain manual. Smoke passed with 33 Python tests. Warm recents avoided reading unrelated notes in 100 versions. Metadata is still statted per version with up to 4096 summaries cached. Review led to a missing-version restart hint and clearing stale reuse badges.
 
-### Keyframe phase 11 · Separate workbench workflows and preserve unaffected audio tracks
+### Afterkey phase 11 · Separate workbench workflows and preserve unaffected audio tracks
 
 Smoke passed. Inspected 1440×900 and 950×730 synthetic views. Loop 5s tracked 4.321 → 0.171 seconds through 1/2/3 and X twice per model, with corresponding playhead movement and MThd selection export. Changing and rebuilding Kasper kept Transkun playing with just one new audio request. Electric and pluck switches worked. A conflicting save preserved both the draft and concurrent flag after retry. Independent review prompted earlier result pinning, control locking during saves and cancellation of scheduled gain changes.
 
-### Keyframe phase 12 · Verify adapter assets and isolate inference, decoding and render caches
+### Afterkey phase 12 · Verify adapter assets and isolate inference, decoding and render caches
 
 Both real workers ran against four isolated synthetic conditions. Every curated baselines/v1 metric matched and all eight note arrays were identical to Phase 9. A Kasper onset threshold of 0.3 on fluid-room.m4a regenerated notes with two member cache hits. The independent ensemble verifier confirmed 336 notes across 3901 frames. Review led to binding cache digests to keys, verifying extracted weights and keeping diagnostics usable with broken storage. Tests exercise damaged probabilities, invalid upstream state and saved history with missing adapter metadata. Model smoke passed (51 Python and 25 Bun), as did four adapter option tests, mac/doctor and 33 Swift tests including synthetic delivery and audition. No live library changes.
 
-### Keyframe final review
+### Afterkey final review
 
 A synthetic legacy version with missing MIDI caused Recents to generate the export twice. Bypassing the summary cache for missing files restored the original bytes once per deletion, including repeated deletions. Consolidated supported model names and removed an unused native queue initializer. Model smoke passed with 52 Python and 25 Bun tests. All 33 Swift checks passed with isolated service, library, audition and delivery fixtures.
 
-### Keyframe · Mac panel, clipboard and rapid scrubbing
+### Afterkey · Mac panel, clipboard and rapid scrubbing
 
 With an isolated collection and private pasteboard, a six-second synthetic
 WAV from salamander.wav (10–16 s) passed through the native paste path,
@@ -204,14 +218,14 @@ selection download began with MThd. At 1440 × 900 the workbench fit.
 At 830 × 790 the existing right sidebar extended beyond the viewport.
 No web code or personal library data changed.
 
-### Keyframe · Light mode backdrop
+### Afterkey · Light mode backdrop
 
 The original offscreen preview added a window background that masked the
 transparent Light panel. Replaced the clear fill with opaque off-white.
 A new offscreen test samples Light over black and Dark over white.
 All 43 Swift checks passed. Verified the installed release signature and relaunch.
 
-### Keyframe · Menu bar edge clicks
+### Afterkey · Menu bar edge clicks
 
 Sent synthetic AppKit mouse events directly to a temporary status window.
 The button ended 7.5 points below the top edge. At offsets of 0, 0.5, 1
@@ -220,7 +234,7 @@ actions respectively. Forwarding clicks to the native button on mouse-down
 triggered one action at every offset. All 44 Swift checks passed, including
 overlay event forwarding, file URL registration and the panel click path.
 
-### Keyframe · Popover footer
+### Afterkey · Popover footer
 
 Verified the compact footer and bottom fade in a native window with ten
 synthetic rows in Light and Dark. Scrolling to the last row leaves its
@@ -267,9 +281,9 @@ Run `./mac/performance --panel` for the visible test as well. Run one benchmark 
 
 Compared the four native note arrays and MIDI files directly and all three input/listening pairs against P0. Every comparison was exact. Same API log scope before the panel test, seven MIDI GETs became two (1,893 → 559 payload bytes), six short WAV GETs became zero (3,182,856 bytes avoided). Three long opens also needed zero WAV GETs. The long test isolates I/O and uses a minimal note list. The separate two-AAC integration check used real model renders.
 
-**Live panel and idle.** Four synthetic rows, visible nonactivating NSPanel hosting the real SwiftUI panel, 132,300 offline frames paced over three seconds, two switches. Recorded 84 playhead changes with median/p95/max intervals 35.5/37.5/38.4 ms. Final paused position was 3.000 seconds. Swift test process used 0.03% of one core paused and 28.8% during the instrumented run including manual rendering and SwiftUI observation. These are update intervals, not compositor frames. A separate LaunchServices release process with the panel closed, two seconds settling then six seconds of psutil sampling, showed 0.0% CPU rounded and 30.0 MiB RSS for Keyframe, 0.3% and 124.0 MiB for its API. No power meter, physical audio latency, device switch or DAW tests in this pass.
+**Live panel and idle.** Four synthetic rows, visible nonactivating NSPanel hosting the real SwiftUI panel, 132,300 offline frames paced over three seconds, two switches. Recorded 84 playhead changes with median/p95/max intervals 35.5/37.5/38.4 ms. Final paused position was 3.000 seconds. Swift test process used 0.03% of one core paused and 28.8% during the instrumented run including manual rendering and SwiftUI observation. These are update intervals, not compositor frames. A separate LaunchServices release process with the panel closed, two seconds settling then six seconds of psutil sampling, showed 0.0% CPU rounded and 30.0 MiB RSS for Afterkey, 0.3% and 124.0 MiB for its API. No power meter, physical audio latency, device switch or DAW tests in this pass.
 
-**Regression.** `KEYFRAME_MODELS=1 ./smoke --models` in a fresh store passed 75 Python and 25 Bun tests, Ruff, Biome, type checking and web build. One Starlette deprecation warning. Both workers returned 40 notes and onset F1 1.0 on the six-second repeats. The checkout passed the optimized release conversion, restart and workbench handoff, then the Swift suite with delivery, service and library fixtures (49 discovered, four opt-in checks skipped there and exercised separately). Verified the ad hoc bundle with strict codesign. The initial Vite test conflicted with an existing checkout server. A temporary checkout isolated that test but differed in library path resolution. After the owner quit Keyframe the original checkout passed on standard ports. The first clean launch failed collection verification. A repeat and a separate instrumented idle launch passed with minimal PATH and synthetic AAC. No installed bundle was replaced.
+**Regression.** `AFTERKEY_MODELS=1 ./smoke --models` in a fresh store passed 75 Python and 25 Bun tests, Ruff, Biome, type checking and web build. One Starlette deprecation warning. Both workers returned 40 notes and onset F1 1.0 on the six-second repeats. The checkout passed the optimized release conversion, restart and workbench handoff, then the Swift suite with delivery, service and library fixtures (49 discovered, four opt-in checks skipped there and exercised separately). Verified the ad hoc bundle with strict codesign. The initial Vite test conflicted with an existing checkout server. A temporary checkout isolated that test but differed in library path resolution. After the owner quit Afterkey the original checkout passed on standard ports. The first clean launch failed collection verification. A repeat and a separate instrumented idle launch passed with minimal PATH and synthetic AAC. No installed bundle was replaced.
 
 **Accuracy and launch follow-up.** A separate fresh-store `./piano bench --label native-final` ran all four primary conditions with both models, all eight cache flags false. `./piano compare baselines/v1 RUN` returned zero deltas. Direct comparison of every stored baseline metric also matched for every condition. Kasper scored 99.01% pooled onset F1, 26 misses (14 quiet inner), one extra and 77/100 exact chords. Transkun scored 96.88%, 68 misses (40 quiet inner), 16 extras and 56/100 exact chords. Both retained 148/148 repeats. This is synthetic regression evidence only. A final uninstrumented clean launch passed, giving three consecutive passes after the initial unexplained failure. `./mac/doctor` passed against the isolated store. No test listeners remained.
 

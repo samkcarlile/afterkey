@@ -1,11 +1,11 @@
 import Foundation
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 // Driven by mac/performance. Never select the default library or port.
-@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["KEYFRAME_PERF"] != nil))
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERKEY_PERF"] != nil))
 func syntheticPerformance() async throws {
-    let root = URL(filePath: try #require(ProcessInfo.processInfo.environment["KEYFRAME_PERF"]))
+    let root = URL(filePath: try #require(ProcessInfo.processInfo.environment["AFTERKEY_PERF"]))
     let store = root.appending(path: "native")
     let client = Client(store: store, port: 28746)
     try await client.verify()
@@ -55,9 +55,9 @@ private struct NoImport: RecordingService {
     func progress(_ job: String) throws -> Job { throw CancellationError() }
 }
 
-@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["KEYFRAME_LONG_PERF"] != nil))
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERKEY_LONG_PERF"] != nil))
 func longPlaybackPerformance() async throws {
-    let path = try #require(ProcessInfo.processInfo.environment["KEYFRAME_LONG_PERF"])
+    let path = try #require(ProcessInfo.processInfo.environment["AFTERKEY_LONG_PERF"])
     let client = Client(store: URL(filePath: path), port: 28746)
     let row = try #require(try await client.recents().first)
     let take = try #require(Take(row))

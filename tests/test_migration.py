@@ -34,10 +34,11 @@ def mixed(tmp_path, monkeypatch):
     )
     core.save(result / "current.json", "old")
     (result / "piano.wav").write_bytes(b"render")
-    for name in ("runs", "cache", "exports", "keyframe-pending"):
+    for name in ("runs", "cache", "exports", "afterkey-pending", "keyframe-pending"):
         (source / name).mkdir()
     (source / "exports" / "take.mid").write_bytes(b"edited")
-    (source / "keyframe-pending" / clip["id"]).touch()
+    (source / "keyframe-pending" / "legacy").touch()
+    (source / "afterkey-pending" / clip["id"]).touch()
     (source / "collection_id").write_text(uuid.uuid4().hex)
     return source, locations.SUPPORT / "Library", clip
 
@@ -74,7 +75,8 @@ def test_copy_verify_resume_and_activate(mixed, monkeypatch):
         if path.is_file() and path.name not in ("collection_id", ".migration.json"):
             assert path.read_bytes() == original[source / path.relative_to(dest)]
     assert (dest / "exports" / "take.mid").read_bytes() == b"edited"
-    assert (dest / "keyframe-pending" / clip["id"]).is_file()
+    assert (dest / "keyframe-pending" / "legacy").is_file()
+    assert (dest / "afterkey-pending" / clip["id"]).is_file()
     root = dest / "clips" / clip["id"]
     assert core.load(root / "annotations.json") == [{"text": "keep this"}]
     assert core.load(root / "results/old/current.json") == "old"
@@ -121,7 +123,7 @@ def test_reject_unexpected_files_and_special_markers(mixed):
 
     source, dest, _ = mixed
     locations.migrate(source)
-    extra = dest / "keyframe-pending" / "unexpected"
+    extra = dest / "afterkey-pending" / "unexpected"
     extra.touch()
     with pytest.raises(ValueError, match="Unexpected"):
         locations.migrate(source, activate=True)

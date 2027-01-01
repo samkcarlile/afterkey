@@ -64,7 +64,7 @@ struct MIDIExport: Sendable {
             toItemAt: destination.deletingLastPathComponent().resolvingSymlinksInPath()
         )
         guard relationship == .other else {
-            throw ServiceError(message: "Choose a destination outside the Keyframe collection.")
+            throw ServiceError(message: "Choose a destination outside the Afterkey collection.")
         }
         try file.data.write(to: destination, options: .atomic)
     }
@@ -104,7 +104,7 @@ struct PreparedMIDI: Sendable {
                 }
                 guard errno == EEXIST else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             }
-            // Preserve edits made outside Keyframe and skip symlinks.
+            // Preserve edits made outside Afterkey and skip symlinks.
             let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             if info.isRegularFile == true, info.isSymbolicLink != true, info.fileSize == data.count,
                try Data(contentsOf: url) == data { return url }

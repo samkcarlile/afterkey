@@ -1,6 +1,6 @@
 import AppKit
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 @MainActor @Test
 func keyboardSelectionFollowsClipInsteadOfPositionOrName() {
@@ -19,9 +19,9 @@ func keyboardSelectionFollowsClipInsteadOfPositionOrName() {
     #expect(delivery.selected(in: rows)?.id == a.id)
 }
 
-@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["KEYFRAME_DELIVERY_FIXTURE"] != nil))
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERKEY_DELIVERY_FIXTURE"] != nil))
 func syntheticAPIToDragPasteboard() async throws {
-    let fixture = try #require(ProcessInfo.processInfo.environment["KEYFRAME_DELIVERY_FIXTURE"])
+    let fixture = try #require(ProcessInfo.processInfo.environment["AFTERKEY_DELIVERY_FIXTURE"])
     let root = URL(filePath: fixture, directoryHint: .isDirectory)
     let store = root.appending(path: "store")
     let client = Client(store: store, port: 18746)

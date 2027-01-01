@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 struct MIDIExportTests {
     private let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

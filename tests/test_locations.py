@@ -70,3 +70,18 @@ def test_offline_switch_and_reuse(monkeypatch, tmp_path):
         locations.selected_store()
     monkeypatch.setenv("PIANO_LAB_DATA", str(tmp_path / "scratch"))
     assert locations.selected_store() == tmp_path / "scratch"
+
+
+def test_upgrade_keeps_legacy_library_and_interrupted_copy(tmp_path):
+    parent = tmp_path / "Library/Application Support"
+    current, legacy = parent / "Afterkey", parent / "Keyframe"
+    assert locations.support_root(tmp_path) == current
+    (legacy / "Library").mkdir(parents=True)
+    (legacy / "Library/.migration.json").touch()
+    assert locations.support_root(tmp_path) == legacy
+    (legacy / "active").touch()
+    current.mkdir()
+    assert locations.support_root(tmp_path) == legacy
+    # A damaged current marker must still fail validation, never fall back.
+    (current / "active").symlink_to("missing")
+    assert locations.support_root(tmp_path) == current

@@ -86,6 +86,7 @@ def _inventory(source):
                 if path.exists():
                     yield path
     yield from _tree(source / "exports")
+    yield from _tree(source / "afterkey-pending")
     yield from _tree(source / "keyframe-pending")
 
 
@@ -93,7 +94,7 @@ def _publish(stage, target, *, data=None, source=None, expected=None):
     """Stage privately on the same filesystem, then link without replacing."""
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Interrupted staging files must never enter the collection.
-    with tempfile.NamedTemporaryFile(dir=stage, prefix=".keyframe-copy-") as temp:
+    with tempfile.NamedTemporaryFile(dir=stage, prefix=".afterkey-copy-") as temp:
         if source is not None:
             with source.open("rb") as stream:
                 shutil.copyfileobj(stream, temp)

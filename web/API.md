@@ -6,7 +6,7 @@ collection data local. HTTP failures include `detail` (a string or validation er
 
 ## Identify the service
 
-Before uploading, check `GET /health`. Require service `keyframe`, API major 1,
+Before uploading, check `GET /health`. Require service `afterkey`, API major 1,
 `ready: true` and a collection ID matching the trimmed contents of
 `collection_id` in the intended store. The ID persists across server restarts.
 Readiness describes the service and collection. Workers start on demand.
@@ -67,7 +67,7 @@ two installed adapters in the Phase 1 API check.
 `GET /health`
 
 ```json
-{"service":"keyframe","api_major":1,"collection_id":"00000000000000000000000000000001","ready":true}
+{"service":"afterkey","api_major":1,"collection_id":"00000000000000000000000000000001","ready":true}
 ```
 
 `POST /clips/{id}/run` with both default configurations

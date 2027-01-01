@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 private func freePort() throws -> Int {
     let fd = socket(AF_INET, SOCK_STREAM, 0)
@@ -32,8 +32,8 @@ private func freePort() throws -> Int {
     await controller.shutdown()
 }
 
-// Set KEYFRAME_SERVICE_FIXTURE=1 with the local Python and web environments installed.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["KEYFRAME_SERVICE_FIXTURE"] == "1"))
+// Set AFTERKEY_SERVICE_FIXTURE=1 with the local Python and web environments installed.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERKEY_SERVICE_FIXTURE"] == "1"))
 func ownedAndAttachedServices() async throws {
     let checkout = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()

@@ -1,6 +1,6 @@
 import AppKit
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 private actor RecoveryService: RecordingService {
     var submissions: [String] = []
@@ -41,9 +41,9 @@ func recoverOnlyUnpublishedClipsAndFinishQueuedDrops() async throws {
 }
 
 // Use only the disposable two-AAC fixture in Launch.md. This starts real workers.
-@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["KEYFRAME_RELEASE_FIXTURE"] != nil))
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERKEY_RELEASE_FIXTURE"] != nil))
 func releaseConversion() async throws {
-    let root = URL(filePath: try #require(ProcessInfo.processInfo.environment["KEYFRAME_RELEASE_FIXTURE"]))
+    let root = URL(filePath: try #require(ProcessInfo.processInfo.environment["AFTERKEY_RELEASE_FIXTURE"]))
     let store = root.appending(path: "store")
     let checkout = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
@@ -122,7 +122,7 @@ func releaseConversion() async throws {
 func brokenPublishedMarkerDoesNotBlockOtherRecovery() async throws {
     let store = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: store) }
-    try FileManager.default.createDirectory(at: store.appending(path: "keyframe-pending/published"),
+    try FileManager.default.createDirectory(at: store.appending(path: "afterkey-pending/published"),
                                             withIntermediateDirectories: true)
     let pending = Pending(store: store)
     try await pending.begin("waiting")
@@ -151,4 +151,19 @@ func earlierResultIsPlayableButDoesNotCompletePendingDefaultRun() async throws {
     #expect(Take(saved)?.result == "saved")
     let delivery = Delivery(client: Client(store: store, port: 18746), exports: MIDIExport(store: store))
     #expect(delivery.selected(in: [saved])?.kasper?.id == "saved")
+}
+
+@Test func upgradeRecoversUnfinishedMarkersOnce() async throws {
+    let store = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: store) }
+    let old = store.appending(path: "keyframe-pending")
+    try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+    try Data().write(to: old.appending(path: "first"))
+    let pending = Pending(store: store)
+    #expect(try await pending.load() == ["first"])
+    try await pending.begin("first")
+    try await pending.begin("next")
+    #expect(try await pending.load() == ["first", "next"])
+    try await pending.finish("first")
+    #expect(try await pending.load() == ["next"])
 }

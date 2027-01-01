@@ -1,4 +1,4 @@
-# Keyframe for the macOS menu bar
+# Afterkey for the macOS menu bar
 
 Design proposal · 2027-01-01 · [Implementation plan and session handoff](menu-bar-coordinator.md)
 
@@ -19,10 +19,10 @@ Drop a voice memo on the menu bar, keep working in the DAW, then drag the result
 
 ## Popover
 
-Use a monochrome glyph of staggered notes, a transient popover around 368 pt wide and no Dock icon. Favor system materials, tabular times and a mint accent. Support both appearances, increased contrast and reduced motion. Pair color with text or shape.
+Use a monochrome waveform flowing into three horizontal notes, a transient popover around 368 pt wide and no Dock icon. Favor system materials, tabular times and a mint accent. Support both appearances, increased contrast and reduced motion. Pair color with text or shape.
 
 ```text
-  Keyframe                              •••
+  Afterkey                              •••
   ┌───────────────────────────────────────┐
   │       Drop audio or choose files      │
   └───────────────────────────────────────┘

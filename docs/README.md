@@ -1,8 +1,8 @@
-# Keyframe documentation
+# Afterkey documentation
 
 [Setup and first transcription](../README.md#setup)
 
-## Using Keyframe
+## Using Afterkey
 
 - [Install, update and troubleshoot the Mac app](../mac/Launch.md)
 - [Audition a take in the menu bar](../mac/Audition.md)
@@ -21,6 +21,6 @@
 
 ## Planning and history
 
-- [Mac backlog](backlog.md) and [engineering roadmap](keyframe-engineering-roadmap.md)
+- [Mac backlog](backlog.md) and [engineering roadmap](afterkey-engineering-roadmap.md)
 - [Original menu bar design](menu-bar-design.md) and [implementation history](menu-bar-coordinator.md)
 - [Performance review](performance-review.md), [optimization plan](performance-plan.md) and [release measurements](../EXPERIMENTS.md#p5--final-release-comparison)

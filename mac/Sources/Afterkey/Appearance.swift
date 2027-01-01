@@ -38,8 +38,15 @@ final class PanelPreferences {
     var mode: PanelMode { didSet { defaults.set(mode.rawValue, forKey: "panelMode") } }
     var accent: Accent { didSet { defaults.set(accent.rawValue, forKey: "panelAccent") } }
 
-    init(defaults: UserDefaults = .standard) {
+    convenience init() {
+        self.init(defaults: .standard, previous: UserDefaults(suiteName: "local.pianolab.Keyframe"))
+    }
+
+    init(defaults: UserDefaults, previous: UserDefaults? = nil) {
         self.defaults = defaults
+        for key in ["panelMode", "panelAccent"] where defaults.string(forKey: key) == nil {
+            if let value = previous?.string(forKey: key) { defaults.set(value, forKey: key) }
+        }
         mode = PanelMode(rawValue: defaults.string(forKey: "panelMode") ?? "") ?? .dark
         accent = Accent(rawValue: defaults.string(forKey: "panelAccent") ?? "") ?? .green
     }

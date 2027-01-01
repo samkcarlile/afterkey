@@ -1,4 +1,4 @@
-# Keyframe audition
+# Afterkey audition
 
 Click a recording with a chevron to expand or collapse it. ↑ and ↓ move between ready rows. Each new take starts paused on Original. Missing renders and empty results keep their MIDI delivery controls.
 
@@ -10,7 +10,7 @@ Run from the checkout root with access to macOS audio units.
 
 ```sh
 ./mac/build
-codesign --verify mac/.build/Keyframe.app
+codesign --verify mac/.build/Afterkey.app
 swift test --package-path mac
 PIANO_LAB_DATA="$(mktemp -d)" ./smoke
 ```
@@ -18,8 +18,8 @@ PIANO_LAB_DATA="$(mktemp -d)" ./smoke
 For the full suite, follow [the two-recording setup](README.md#reproduce-with-two-same-name-recordings) through the fixture test. With the verified scratch API still running, repeat as needed.
 
 ```sh
-KEYFRAME_DELIVERY_FIXTURE="$D" swift test --package-path mac
+AFTERKEY_DELIVERY_FIXTURE="$D" swift test --package-path mac
 kill "$api_pid"
 ```
 
-The fixture and timing tests use offline rendering. For interactive checks use silent scratch WAVs of matching length, inspect both appearances, switch while playing, change rows and reopen after Escape. Check the paused cursor before resuming. Quit during playback with an idle queue. See [measurements and limitations](../EXPERIMENTS.md#2027-01-01--keyframe-phase-4).
+The fixture and timing tests use offline rendering. For interactive checks use silent scratch WAVs of matching length, inspect both appearances, switch while playing, change rows and reopen after Escape. Check the paused cursor before resuming. Quit during playback with an idle queue. See [measurements and limitations](../EXPERIMENTS.md#2027-01-01--afterkey-phase-4).

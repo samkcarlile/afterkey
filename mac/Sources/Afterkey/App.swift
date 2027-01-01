@@ -13,7 +13,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             store = try LibraryLocation.resolve(checkout: checkout, environment: ProcessInfo.processInfo.environment)
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Couldn’t verify the Keyframe library"
+            alert.messageText = "Couldn’t verify the Afterkey library"
             alert.informativeText = "Check the active collection and run ./mac/doctor from the configured checkout."
             app.activate()
             alert.runModal()
@@ -106,7 +106,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             let report = await Diagnostics.report(checkout: checkout, store: store)
             guard lifecycle == .running else { return }
             let alert = NSAlert()
-            alert.messageText = "Keyframe diagnostics"
+            alert.messageText = "Afterkey diagnostics"
             let connection: String
             do {
                 try await controller.ensureReady()
@@ -152,7 +152,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if queue.busy {
             let alert = NSAlert()
             alert.messageText = "Finish processing before quitting?"
-            alert.informativeText = "Keyframe will quit after the queue finishes. New drops will be disabled. Click the menu bar icon to stop waiting."
+            alert.informativeText = "Afterkey will quit after the queue finishes. New drops will be disabled. Click the menu bar icon to stop waiting."
             alert.addButton(withTitle: "Finish and Quit")
             alert.addButton(withTitle: "Cancel Quit").keyEquivalent = "\u{1b}"
             NSApp.activate()

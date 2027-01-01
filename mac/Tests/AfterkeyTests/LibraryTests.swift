@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 @Test func explicitStoreWorksEvenWithMissingCheckout() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -12,13 +12,13 @@ import Testing
     }
 }
 
-@Test(.enabled(if: ProcessInfo.processInfo.environment["KEYFRAME_LIBRARY_FIXTURE"] == "1"))
+@Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERKEY_LIBRARY_FIXTURE"] == "1"))
 func libraryResolverValidatesIdentityAndRespectsExplicitStore() throws {
     let checkout = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
     let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: home) }
-    let root = home.appending(path: "Library/Application Support/Keyframe")
+    let root = home.appending(path: "Library/Application Support/Afterkey")
     let library = root.appending(path: "Library")
     let active = root.appending(path: "active")
     try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)

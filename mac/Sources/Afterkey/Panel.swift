@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct Panel: View {
+    private static let appIcon = Bundle.main.url(forResource: "Afterkey", withExtension: "icns")
+        .flatMap { NSImage(contentsOf: $0) }
+
     let preferences: PanelPreferences
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -46,7 +49,16 @@ struct Panel: View {
         let recent = queue.visibleRecents
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Keyframe").font(.title2.bold())
+                HStack(spacing: 4) {
+                    if let icon = Self.appIcon {
+                        Image(nsImage: icon)
+                            .renderingMode(.original)
+                            .resizable()
+                            .frame(width: 26, height: 26)
+                            .accessibilityHidden(true)
+                    }
+                    Text("Afterkey").font(.title2.bold())
+                }
                 Spacer()
                 Menu {
                     Button("Import…", action: choose)
@@ -57,12 +69,12 @@ struct Panel: View {
                     Button("Open Workbench") { workbench(nil) }
                     Button("Diagnostics…", action: diagnostics)
                     Divider()
-                    Button("Quit Keyframe") { NSApp.terminate(nil) }
+                    Button("Quit Afterkey") { NSApp.terminate(nil) }
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.title3)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden)
-                .fixedSize().accessibilityLabel("Keyframe menu")
+                .fixedSize().accessibilityLabel("Afterkey menu")
             }
             Button(action: choose) {
                 Label("Drop audio, paste (⌘V) or choose files", systemImage: "waveform.badge.plus")

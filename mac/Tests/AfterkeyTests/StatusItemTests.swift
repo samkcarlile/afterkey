@@ -1,6 +1,6 @@
 import AppKit
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 @MainActor @Test
 func statusGlyphUsesStaticTemplatesWhenIdleOrMotionIsReduced() throws {
@@ -10,7 +10,10 @@ func statusGlyphUsesStaticTemplatesWhenIdleOrMotionIsReduced() throws {
     #expect(idle.count == 1)
     #expect(still.count == 1)
     #expect(pulse.count == 3)
-    let frames = idle + still + pulse
+    let finished = StatusGlyph.frames(busy: false, completed: true, reduceMotion: false)
+    #expect(finished.count == 1)
+    #expect(StatusGlyph.frames(busy: true, completed: true, reduceMotion: true)[0] === still[0])
+    let frames = idle + still + pulse + finished
     for frame in frames {
         #expect(frame.isTemplate)
         #expect(frame.size == NSSize(width: 24, height: 18))
@@ -32,7 +35,7 @@ func completionDotUsesTheCurrentAccentAndClears() throws {
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
         view.draw(view.bounds)
-        return try #require(bitmap.colorAt(x: 21, y: 16))
+        return try #require(bitmap.colorAt(x: 21, y: 15))
     }
 
     view.showsCompletion = true

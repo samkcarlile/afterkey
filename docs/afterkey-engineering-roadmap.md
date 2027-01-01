@@ -1,8 +1,8 @@
-# Keyframe engineering roadmap · Phases 6–12
+# Afterkey engineering roadmap · Phases 6–12
 
-**A transcription is a permanent user document.** Opening an old take, seeing its notes and exporting its MIDI should still work after clearing caches, updating a model or reinstalling Keyframe.
+**A transcription is a permanent user document.** Opening an old take, seeing its notes and exporting its MIDI should still work after clearing caches, updating a model or reinstalling Afterkey.
 
-Keyframe has grown from a transcription lab into a Mac app for everyday use. Keep the shared local backend, separate model environments, native audition and browser workbench. The goal is to make their responsibilities clear enough that a change in one place has predictable effects elsewhere.
+Afterkey has grown from a transcription lab into a Mac app for everyday use. Keep the shared local backend, separate model environments, native audition and browser workbench. The goal is to make their responsibilities clear enough that a change in one place has predictable effects elsewhere.
 
 The [first five phases](menu-bar-coordinator.md) are complete. This roadmap takes over from that handoff. It sets priorities and acceptance criteria. Choose the design, file boundaries and task breakdown against the live checkout.
 
@@ -37,9 +37,9 @@ The initial review was static. Confirm each finding against current behavior and
 |---|---|---|
 | Concurrent runs with different settings | The browser selects the exact IDs returned by its job, even when another client touches a newer result. A partial failure leaves successful results and usable MIDI accessible. | [Browser job selection](../web/src/app/App.tsx#L417), [job results](../lab/jobs.py#L27) |
 | Two tabs edit the same flags | A stale save cannot silently erase another edit. A failed load never looks like a safe empty list to overwrite. | [Editor](../web/src/app/App.tsx#L404), [annotation API](../lab/api.py#L183) |
-| Damaged MIDI or interrupted refresh | A truncated file that still starts with `MThd` is repairable from saved notes without inference. Readers never get notes, MIDI and audio from different revisions. | [Validation](../lab/core.py#L268), [publication](../lab/core.py#L317), [native checks](../mac/Sources/Keyframe/MIDIExport.swift#L25) |
-| Export changed after preparation | Drag and Save As deliver the selected transcription while preserving any user-edited copy. | [Drag source](../mac/Sources/Keyframe/MIDIDrag.swift#L70), [delivery](../mac/Sources/Keyframe/Delivery.swift#L29) |
-| Stalled worker or broken recovery marker | Finish and Quit has a safe way out. One bad marker cannot prevent recovery of other jobs. | [Termination](../mac/Sources/Keyframe/App.swift#L115), [recovery](../mac/Sources/Keyframe/Queue.swift#L45), [polling](../mac/Sources/Keyframe/Queue.swift#L181) |
+| Damaged MIDI or interrupted refresh | A truncated file that still starts with `MThd` is repairable from saved notes without inference. Readers never get notes, MIDI and audio from different revisions. | [Validation](../lab/core.py#L268), [publication](../lab/core.py#L317), [native checks](../mac/Sources/Afterkey/MIDIExport.swift#L25) |
+| Export changed after preparation | Drag and Save As deliver the selected transcription while preserving any user-edited copy. | [Drag source](../mac/Sources/Afterkey/MIDIDrag.swift#L70), [delivery](../mac/Sources/Afterkey/Delivery.swift#L29) |
+| Stalled worker or broken recovery marker | Finish and Quit has a safe way out. One bad marker cannot prevent recovery of other jobs. | [Termination](../mac/Sources/Afterkey/App.swift#L115), [recovery](../mac/Sources/Afterkey/Queue.swift#L45), [polling](../mac/Sources/Afterkey/Queue.swift#L181) |
 | Broken input, manifest or link | Valid batch items and healthy recents remain usable. An explicit link to a missing clip never silently opens another recording. | [Selection and upload](../web/src/app/App.tsx#L61), [recents](../lab/api.py#L100) |
 
 Keep fixes focused. The later phases should be able to rely on these tests while moving responsibilities around.
@@ -68,12 +68,12 @@ Today the native recents list looks up the current default inference key. Editin
 
 ## 8 · A library independent of the checkout
 
-Use a stable per-user home for everyday recordings, transcriptions, annotations and persistent exports. The natural macOS locations are `~/Library/Application Support/Keyframe/` for durable data and `~/Library/Caches/Keyframe/` for disposable work. Account for Kasper’s audio-derived probability files as well as the lab cache.
+Use a stable per-user home for everyday recordings, transcriptions, annotations and persistent exports. The natural macOS locations are `~/Library/Application Support/Afterkey/` for durable data and `~/Library/Caches/Afterkey/` for disposable work. Account for Kasper’s audio-derived probability files as well as the lab cache.
 
 One possible layout groups files by what must survive an upgrade.
 
 ```text
-~/Library/Application Support/Keyframe/
+~/Library/Application Support/Afterkey/
 ├── Library/
 │   ├── Recordings/       Original audio and stable identities
 │   ├── Transcriptions/   Saved versions, notes, MIDI and provenance
@@ -81,7 +81,7 @@ One possible layout groups files by what must survive an upgrade.
 ├── Exports/              Persistent named copies for drag and Reveal
 └── State/                Collection identity and pending work
 
-~/Library/Caches/Keyframe/
+~/Library/Caches/Afterkey/
 ├── Inference/            Reusable model outputs and frame probabilities
 └── Renders/              Reproducible listening audio
 ```
@@ -178,7 +178,7 @@ Keep model algorithms and defaults, the local HTTP architecture and the current 
 
 ## Kickoff for a new session
 
-> Coordinate Keyframe’s engineering roadmap in `docs/keyframe-engineering-roadmap.md`. Read `AGENTS.md`, inspect the checkout and start at the first unfinished phase. Work through Phases 6–12 in order, continuing across phase boundaries without routine approval stops. The old one-phase kickoff applies only to Phases 1–5. Treat the example layouts as guidance and choose boundaries that fit the code.
+> Coordinate Afterkey’s engineering roadmap in `docs/afterkey-engineering-roadmap.md`. Read `AGENTS.md`, inspect the checkout and start at the first unfinished phase. Work through Phases 6–12 in order, continuing across phase boundaries without routine approval stops. The old one-phase kickoff applies only to Phases 1–5. Treat the example layouts as guidance and choose boundaries that fit the code.
 >
 > Use sub-agents freely for investigation, implementation, regression tests and independent review. Give parallel editors distinct ownership, agree on shared contracts and avoid duplicate inference. Own the architecture, integration, verification and final review yourself. Keep changes small and preserve unrelated work.
 >

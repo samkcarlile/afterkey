@@ -164,7 +164,7 @@ def test_local_playback_requires_current_audio(library):
     url = f"/api/clips/{clip['id']}/results/{key}"
 
     def local():
-        return client.get(url, headers={"X-Keyframe-Playback": "local"})
+        return client.get(url, headers={"X-Afterkey-Playback": "local"})
 
     assert local().status_code == 404
     store.save(folder / "result.json", selected | {"renderer": results._renderer()})

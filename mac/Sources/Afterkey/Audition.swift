@@ -43,7 +43,7 @@ extension Client {
                 piano = folder.appending(path: "results/\(take.result)/piano.wav")
             case "collection", "system":
                 let cache = location == "system"
-                    ? URL.cachesDirectory.appending(path: "Keyframe")
+                    ? URL.cachesDirectory.appending(path: store.deletingLastPathComponent().lastPathComponent)
                     : store.appending(path: "cache")
                 piano = cache.appending(path: "renders/\(take.clip)/\(take.result)/piano.wav")
             default:

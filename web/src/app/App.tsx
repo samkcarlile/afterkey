@@ -56,7 +56,7 @@ export function App() {
               <i key={h} style={{ height: h }} />
             ))}
           </div>
-          Keyframe
+          Afterkey
         </div>
         {clip && (
           <>

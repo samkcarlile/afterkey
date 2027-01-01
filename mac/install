@@ -3,10 +3,11 @@ import AppKit
 
 let files = FileManager.default
 let mac = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-let identifier = "local.pianolab.Keyframe"
+let identifier = "local.pianolab.Afterkey"
+let previousIdentifier = "local.pianolab.Keyframe"
 
 func stop(_ message: String) -> Never {
-    FileHandle.standardError.write(Data("Keyframe: \(message)\n".utf8))
+    FileHandle.standardError.write(Data("Afterkey: \(message)\n".utf8))
     exit(1)
 }
 
@@ -17,16 +18,18 @@ func run(_ tool: URL, _ arguments: [String]) throws {
     try process.run()
     process.waitUntilExit()
     if process.terminationStatus != 0 {
-        throw NSError(domain: "Keyframe", code: Int(process.terminationStatus),
+        throw NSError(domain: "Afterkey", code: Int(process.terminationStatus),
                       userInfo: [NSLocalizedDescriptionKey: "\(tool.lastPathComponent) failed."])
     }
 }
 
 func checkIdle() throws {
-    if !NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty {
-        throw NSError(domain: "Keyframe", code: 1, userInfo: [
-            NSLocalizedDescriptionKey: "Quit Keyframe from its menu bar before installing."
-        ])
+    for id in [identifier, previousIdentifier] {
+        if !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
+            throw NSError(domain: "Afterkey", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Quit Afterkey and any older Keyframe app before installing."
+            ])
+        }
     }
 }
 
@@ -55,9 +58,13 @@ func install() throws {
         stop("Expected an absolute home directory.")
     }
     let folder = URL(fileURLWithPath: home).appendingPathComponent("Applications")
-    let target = folder.appendingPathComponent("Keyframe.app")
+    let target = folder.appendingPathComponent("Afterkey.app")
     try checkIdle()
     let updating = files.fileExists(atPath: target.path)
+    let previous = folder.appendingPathComponent("Keyframe.app")
+    if !updating, Bundle(url: previous)?.bundleIdentifier == previousIdentifier {
+        try verifyCheckout(previous)
+    }
     if updating {
         guard try target.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false,
               Bundle(url: target)?.bundleIdentifier == identifier else {
@@ -68,11 +75,11 @@ func install() throws {
 
     try run(mac.appendingPathComponent("build"), ["release"])
     try files.createDirectory(at: folder, withIntermediateDirectories: true)
-    let staging = folder.appendingPathComponent(".keyframe-\(UUID())")
+    let staging = folder.appendingPathComponent(".afterkey-\(UUID())")
     try files.createDirectory(at: staging, withIntermediateDirectories: false)
     defer { try? files.removeItem(at: staging) }
-    let copy = staging.appendingPathComponent("Keyframe.app")
-    try files.copyItem(at: mac.appendingPathComponent(".build/Keyframe.app"), to: copy)
+    let copy = staging.appendingPathComponent("Afterkey.app")
+    try files.copyItem(at: mac.appendingPathComponent(".build/Afterkey.app"), to: copy)
     try run(URL(fileURLWithPath: "/usr/bin/codesign"), ["--verify", "--strict", copy.path])
 
     // Publish the verified bundle in one operation on the destination volume.
@@ -84,7 +91,7 @@ func install() throws {
         throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
     print("Installed \(target.path)")
-    print("Launch with: open \"$HOME/Applications/Keyframe.app\"")
+    print("Launch with: open \"$HOME/Applications/Afterkey.app\"")
 }
 
 do { try install() } catch { stop("Install failed. \(error.localizedDescription)") }

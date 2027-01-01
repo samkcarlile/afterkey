@@ -1,15 +1,24 @@
 # Library migration and backups
 
+**Upgrading from Keyframe?** Keep the original folders in place. Afterkey
+uses an existing `~/Library/Application Support/Keyframe/active` marker
+and the matching `~/Library/Caches/Keyframe` cache. An unfinished copy
+resumes in its original directory. If both markers exist, Afterkey checks
+its own first. Back up the entire active Application Support folder.
+An existing checkout library in `.lab` needs no change.
+
+## Move a checkout library to Application Support
+
 The app, API and personal CLI commands share one store. An explicit
 `PIANO_LAB_DATA` selects an isolated store. Without an override the checkout’s
-`.lab` remains in use until you activate a copy. Stop Keyframe, the API and
+`.lab` remains in use until you activate a copy. Stop Afterkey, the API and
 any CLI writers first. Migration commands always target the current user’s
 Application Support directory. For an isolated rehearsal set a temporary
 `HOME` as well as a disposable source and `PIANO_LAB_DATA`. Back up the source and keep it intact.
 
 1. Run `./piano library-copy .lab` to copy real imports including excerpts,
    source bytes, flags, saved versions, exports and recovery markers into
-   `~/Library/Application Support/Keyframe/Library`. The command prints the
+   `~/Library/Application Support/Afterkey/Library`. The command prints the
    destination and verified counts. Repeat after interruption with the same
    unchanged source. If files differ, preserve both trees and investigate.
 2. Review the counts and destination before switching. The copy has its own
@@ -23,11 +32,11 @@ Application Support directory. For an isolated rehearsal set a temporary
    process with `PIANO_LAB_DATA="$PWD/.lab"`. Later edits in the two stores
    are independent. Preserve both before any rollback.
 
-Back up the entire Application Support/Keyframe directory after activation,
+Back up the entire Application Support/Afterkey directory after activation,
 including the marker and user-edited exports. Synthetic benchmarks, sample banks
 and experiment reports stay in the checkout’s ignored `.lab`. Inference,
 Kasper frame probabilities and listening renders are disposable but private.
-The activated library uses `~/Library/Caches/Keyframe`. Other stores use
+The activated library uses `~/Library/Caches/Afterkey`. Other stores use
 their own `cache` directory. Older Kasper arrays may remain in
 `adapters/kasper/.cache`. Cache eviction can require rebuilding listening
 audio from saved notes. It never requires rerunning inference to export MIDI.

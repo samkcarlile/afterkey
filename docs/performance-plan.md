@@ -1,4 +1,4 @@
-# Keyframe Mac performance plan
+# Afterkey Mac performance plan
 
 Use the [review](performance-review.md) for evidence and the [experiment log](../EXPERIMENTS.md) for results. Phase IDs are local to this plan.
 

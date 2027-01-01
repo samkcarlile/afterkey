@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 @Test func diagnosticsReportMissingDependenciesWithoutPaths() async throws {
     let files = FileManager.default

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 private actor TestService: RecordingService {
     private(set) var calls: [String] = []

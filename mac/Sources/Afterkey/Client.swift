@@ -77,7 +77,7 @@ actor Client: RecordingService {
     ) async throws -> Data {
         var request = URLRequest(url: base.appending(path: path))
         if path.contains("/results/") {
-            request.setValue("local", forHTTPHeaderField: "X-Keyframe-Playback")
+            request.setValue("local", forHTTPHeaderField: "X-Afterkey-Playback")
         }
         request.timeoutInterval = file == nil ? 15 : 600
         let data: Data

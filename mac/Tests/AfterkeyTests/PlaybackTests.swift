@@ -1,6 +1,6 @@
 import AVFoundation
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 private let sampleRate = 44_100.0
 private let period = 4096

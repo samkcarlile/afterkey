@@ -26,20 +26,20 @@ enum ServiceProbe {
         let health = try decoder.decode(Health.self, from: data)
         // Health publishes the collection marker on the first connection.
         let local = try String(contentsOf: store.appending(path: "collection_id"), encoding: .utf8)
-        guard health.service == "keyframe", health.apiMajor == 1, health.ready,
+        guard health.service == "afterkey", health.apiMajor == 1, health.ready,
               !health.collectionId.isEmpty,
               health.collectionId == local.trimmingCharacters(in: .whitespacesAndNewlines)
-        else { throw ServiceError(message: "Cannot verify the Keyframe API and collection.") }
+        else { throw ServiceError(message: "Cannot verify the Afterkey API and collection.") }
         if web {
             let html = try await read(base.deletingLastPathComponent(), session: session)
-            guard String(decoding: html, as: UTF8.self).contains("<title>Piano Workbench</title>")
+            guard String(decoding: html, as: UTF8.self).contains("<title>Afterkey Workbench</title>")
             else { throw URLError(.badServerResponse) }
         }
     }
 }
 
 actor ServiceController {
-    private enum Kind: String { case api = "Keyframe API", web = "Workbench" }
+    private enum Kind: String { case api = "Afterkey API", web = "Workbench" }
     private let checkout: URL
     private let store: URL
     private let apiPort: Int
@@ -129,7 +129,7 @@ actor ServiceController {
         case .api:
             let python = checkout.appending(path: ".venv/bin/python")
             guard files.isExecutableFile(atPath: python.path) else {
-                throw ServiceError(message: "Missing API environment. Run setup and rebuild Keyframe.")
+                throw ServiceError(message: "Missing API environment. Run setup and rebuild Afterkey.")
             }
             child.currentDirectoryURL = checkout
             child.executableURL = python

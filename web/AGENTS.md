@@ -12,7 +12,7 @@ export AGENT_BROWSER_SESSION="$(agent-browser session id --scope worktree --pref
 agent-browser open http://127.0.0.1:5173
 agent-browser snapshot -i
 agent-browser errors
-agent-browser screenshot /tmp/piano-workbench.png
+agent-browser screenshot /tmp/afterkey-workbench.png
 agent-browser close
 ```
 

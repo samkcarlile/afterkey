@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 @Test func rollSeeksAndCursorUseTheSameWholeTake() {
     let map = RollTime(duration: 135, width: 324)

@@ -2,7 +2,7 @@ import AVFoundation
 import Darwin
 import SwiftUI
 import Testing
-@testable import Keyframe
+@testable import Afterkey
 
 // Count SwiftUI updates observing the real playhead. This is a pacing proxy,
 // not a count of frames presented by the compositor.
@@ -33,9 +33,9 @@ private struct CPUInterval {
 }
 
 // Run alone with the synthetic native store from mac/performance and its API.
-@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["KEYFRAME_PANEL_PERF"] != nil))
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERKEY_PANEL_PERF"] != nil))
 func livePanelPerformance() async throws {
-    let path = try #require(ProcessInfo.processInfo.environment["KEYFRAME_PANEL_PERF"])
+    let path = try #require(ProcessInfo.processInfo.environment["AFTERKEY_PANEL_PERF"])
     try #require(path.hasPrefix("/"))
     let store = URL(filePath: path)
     let client = Client(store: store, port: 28746)
