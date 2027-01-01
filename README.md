@@ -2,7 +2,7 @@
 
 Compare piano recordings with a two-member JAX / Rust model and Transkun V2 on Apple Silicon. Audio, intermediate predictions and listening renders stay on this machine. [Experiment log](EXPERIMENTS.md) · [Agent workflows](AGENTS.md) · [Kasper](adapters/kasper/README.md) · [Transkun](adapters/transkun/README.md) · [Frontend](web/AGENTS.md)
 
-[Mac menu bar app](mac/Launch.md) · [Menu bar design](docs/menu-bar-design.md) · [Coordinator handoff](docs/menu-bar-coordinator.md)
+[Mac menu bar app](mac/Launch.md) · [Menu bar design](docs/menu-bar-design.md) · [Phases 1–5](docs/menu-bar-coordinator.md) · [Engineering roadmap and kickoff for Phases 6–12](docs/keyframe-engineering-roadmap.md)
 
 ## Setup
 
