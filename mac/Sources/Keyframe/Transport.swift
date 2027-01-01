@@ -3,6 +3,7 @@ import SwiftUI
 struct Transport: View {
     let audition: Audition
     let take: Take
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let error = audition.failure {
@@ -19,6 +20,8 @@ struct Transport: View {
                 HStack(spacing: 6) {
                     Button(action: audition.toggle) {
                         Image(systemName: audition.playing ? "pause.fill" : "play.fill")
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: audition.playing)
                             .frame(width: 24, height: 24).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

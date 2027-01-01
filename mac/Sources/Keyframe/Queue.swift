@@ -7,6 +7,7 @@ final class QueueItem: Identifiable {
     let name: String
     fileprivate enum Work {
         case file(URL)
+        case clipboard(ClipboardAudio)
         case imported(String)
         case submitted(clip: String, ticket: String)
     }
@@ -19,7 +20,7 @@ final class QueueItem: Identifiable {
 
     var clipID: String? {
         switch work {
-        case .file: nil
+        case .file, .clipboard: nil
         case .imported(let clip), .submitted(let clip, _): clip
         }
     }
@@ -42,6 +43,8 @@ final class JobQueue {
     private(set) var busy = false
     private(set) var unread = false
     private(set) var error: String?
+    private(set) var refreshing = false
+    var pasteError: String?
     private(set) var reusedID: String?
     private var visible = false
     private var revision = 0
@@ -113,6 +116,7 @@ final class JobQueue {
     func closed() {
         visible = false
         reusedID = nil
+        pasteError = nil
     }
 
     func refresh() {
@@ -122,6 +126,8 @@ final class JobQueue {
     private func reload() async {
         revision += 1
         let current = revision
+        refreshing = true
+        defer { if current == revision { refreshing = false } }
         do {
             let rows = try await service.recents()
             guard current == revision else { return }
@@ -135,11 +141,19 @@ final class JobQueue {
     }
 
     func enqueue(_ urls: [URL]) {
+        enqueue(urls, recordings: [])
+    }
+
+    func enqueue(_ urls: [URL], recordings: [ClipboardAudio]) {
         guard !finishing else { return }
+        pasteError = nil
         for url in urls where !items.contains(where: { $0.url == url && $0.failure == nil }) {
             // Dropping a corrected file replaces its stale failure.
             items.removeAll { $0.url == url && $0.failure != nil }
             items.append(QueueItem(name: url.lastPathComponent, work: .file(url)))
+        }
+        for recording in recordings {
+            items.append(QueueItem(name: recording.name, work: .clipboard(recording)))
         }
         schedule()
     }
@@ -198,9 +212,15 @@ final class JobQueue {
     }
 
     private func process(_ item: QueueItem) async throws {
-        if case .file(let url) = item.work {
+        switch item.work {
+        case .file(let url):
             item.stage = "Importing"
             item.work = .imported(try await service.upload(url))
+        case .clipboard(let recording):
+            item.stage = "Importing"
+            item.work = .imported(try await recording.upload(to: service))
+        case .imported, .submitted:
+            break
         }
         guard let clip = item.clipID else { throw ServiceError(message: "Import failed.") }
         if reusedID == clip { reusedID = nil }

@@ -26,6 +26,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private var status: StatusItem!
 
+    private let preferences = PanelPreferences()
     private let popover = NSPopover()
     private let checkout: URL
     private let store: URL
@@ -50,7 +51,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(
-            rootView: Panel(queue: queue, audition: audition, delivery: delivery,
+            rootView: Panel(preferences: preferences, queue: queue, audition: audition, delivery: delivery,
                              choose: { [weak self] in self?.choose() },
                              workbench: { [weak self] in self?.openWorkbench($0) },
                              diagnostics: { [weak self] in self?.diagnose() })
@@ -61,9 +62,22 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                   !(event.window?.firstResponder is NSTextView) else { return event }
             let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
             if event.keyCode == 53 && flags.isEmpty {
-                self.popover.performClose(nil)
+                if self.preferences.showingSettings { self.preferences.showingSettings = false }
+                else { self.popover.performClose(nil) }
                 return nil
             }
+            if flags == .command, event.charactersIgnoringModifiers == "," {
+                self.preferences.showingSettings = true
+                return nil
+            }
+            if flags == .command, event.charactersIgnoringModifiers == "v" {
+                if !event.isARepeat {
+                    self.preferences.showingSettings = false
+                    self.queue.paste(.general)
+                }
+                return nil
+            }
+            guard !self.preferences.showingSettings else { return event }
             guard !(event.window?.firstResponder is NSControl) || flags == .command else { return event }
             if self.audition.handle(event, flags: flags) { return nil }
             if flags.isEmpty, event.keyCode == 125 || event.keyCode == 126 {
@@ -158,6 +172,11 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func observeStatus() {
         withObservationTracking {
+            popover.appearance = preferences.mode.appearance
+            let accent = preferences.accent
+            status.setAccent(NSColor(name: nil) { appearance in
+                accent.color(dark: appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+            })
             status.update(busy: queue.busy, completed: queue.unread)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeStatus() }
@@ -201,6 +220,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func popoverDidClose(_ notification: Notification) {
+        preferences.showingSettings = false
         queue.closed()
     }
 

@@ -36,3 +36,37 @@ import Testing
     let bar = try #require(single.rect(for: low))
     #expect(abs(bar.midY - size.height / 2) < 2)
 }
+
+@Test func rollRapidScrubLimitsAudioRestartsAndCommitsRelease() {
+    var scrub = RollScrub()
+    let start = Date(timeIntervalSinceReferenceDate: 0)
+    let previews = (0..<240).filter { index in
+        scrub.preview(Double(index), at: start.addingTimeInterval(Double(index) / 240))
+    }
+    #expect(previews.first == 0)
+    #expect(previews.count == 12)
+    let commit = scrub.finish(239.5)
+    #expect(commit)
+    // A new click responds immediately, with no second seek on mouse-up.
+    let click = scrub.preview(12, at: start.addingTimeInterval(1))
+    #expect(click)
+    let duplicate = scrub.finish(12)
+    #expect(!duplicate)
+}
+
+@Test func rollRasterPreservesTopLeftCoordinatesAtRetinaScale() async throws {
+    let notes = [RollNote(pitch: 108, start: 0, end: 1), RollNote(pitch: 21, start: 9, end: 10)]
+    let raster = RollRaster(notes: notes, duration: 10, size: CGSize(width: 300, height: 84), scale: 2)
+    let rendered = await raster.render()
+    let image = try #require(rendered)
+    #expect(image.width == 600 && image.height == 168)
+    let data = try #require(image.dataProvider?.data)
+    let bytes = try #require(CFDataGetBytePtr(data))
+    func hasInk(x: Int, rows: Range<Int>) -> Bool {
+        rows.contains { bytes[$0 * image.bytesPerRow + x * 4] > 0 }
+    }
+    #expect(hasInk(x: 20, rows: 0..<84))
+    #expect(!hasInk(x: 20, rows: 84..<168))
+    #expect(hasInk(x: 580, rows: 84..<168))
+    #expect(!hasInk(x: 580, rows: 0..<84))
+}

@@ -33,6 +33,22 @@ for completed results. See [audition controls](Audition.md). Use **Open in
 Workbench** on a row to compare that exact recording with Transkun. The
 footer opens the selected take and the top menu opens the workbench home.
 
+With the panel open, press **⌘V** or choose **⋯ → Paste Audio** to start
+transcription. You can copy one or more audio files from Finder or paste
+embedded audio from an app that supplies a standard audio type. Plain text
+paths and project-specific clipboard formats are unsupported. Keyframe
+reads the clipboard only on paste. If importing embedded audio fails,
+Retry uses the original snapshot even if you have since copied something else.
+
+Open **⋯ → Settings** or press **⌘,**. Choose Dark (default), Light or
+System and one of six accent colors. Changes save immediately. The preview
+uses sample notes. Back or Escape returns to the recordings. Opening
+Settings pauses playback while transcription continues.
+
+The staggered bars show moving dots while processing. Reduce Motion keeps
+the dots still. A dot in your accent color means the queue finished while
+the panel was closed. Open the panel to clear it and check for any failures.
+
 ## If something goes wrong
 
 - **Diagnostics…** checks the API connection, checkout, tools, samples

@@ -169,3 +169,34 @@ Both real workers ran against four isolated synthetic conditions. Every curated 
 ### Keyframe final review
 
 A synthetic legacy version with missing MIDI caused Recents to generate the export twice. Bypassing the summary cache for missing files restored the original bytes once per deletion, including repeated deletions. Consolidated supported model names and removed an unused native queue initializer. Model smoke passed with 52 Python and 25 Bun tests. All 33 Swift checks passed with isolated service, library, audition and delivery fixtures.
+
+### Keyframe · Mac panel, clipboard and rapid scrubbing
+
+With an isolated collection and private pasteboard, a six-second synthetic
+WAV from salamander.wav (10–16 s) passed through the native paste path,
+local Kasper worker and offline audition loader. The result contained 19
+notes. Inspected offscreen AppKit renders of the populated panel and
+Settings in dark green and light violet. Native tests cover mixed paste
+types, retry and staging cleanup, preferences, contrast, icon frames,
+completion color, raster coordinates and drag throttling.
+
+On a synthetic 10,000-note roll at 324 × 84 points and 2× scale, the median
+of three optimized Core Graphics runs for 100 redraws was 579 ms building
+and filling paths versus 2.66 ms compositing a cached image. Initial
+rasterization took 0.75 ms. This isolates drawing cost. Live scrolling FPS
+and physical trackpad response remain unmeasured. A one-second simulation
+of 240 drag events issued 12 preview seeks plus the final position.
+
+Swift tests, release signing and ./smoke passed. The local workbench check
+used salamander.wav (43–51 s), both workers and a five-second loop.
+The clock and cursor wrapped together during source switches and the
+selection download began with MThd. At 1440 × 900 the workbench fit.
+At 830 × 790 the existing right sidebar extended beyond the viewport.
+No web code or personal library data changed.
+
+### Keyframe · Light mode backdrop
+
+The original offscreen preview added a window background that masked the
+transparent Light panel. Replaced the clear fill with opaque off-white.
+A new offscreen test samples Light over black and Dark over white.
+All 43 Swift checks passed. Verified the installed release signature and relaunch.

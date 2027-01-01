@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct Panel: View {
+    let preferences: PanelPreferences
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let queue: JobQueue
     let audition: Audition
     let delivery: Delivery
@@ -9,6 +12,31 @@ struct Panel: View {
     let diagnostics: () -> Void
 
     var body: some View {
+        let dark = scheme == .dark
+        let accent = Color(nsColor: preferences.accent.color(dark: dark))
+        ZStack {
+            library
+                .opacity(preferences.showingSettings ? 0 : 1)
+                .disabled(preferences.showingSettings)
+                .allowsHitTesting(!preferences.showingSettings)
+                .accessibilityHidden(preferences.showingSettings)
+            if preferences.showingSettings {
+                PanelSettings(preferences: preferences)
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: 368, height: 532)
+        // The popover material can stay dark when Light overrides the system.
+        .background(dark ? Color(red: 0.09, green: 0.095, blue: 0.105) : Color(white: 0.97))
+        .accentColor(accent)
+        .tint(accent)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: preferences.showingSettings)
+        .onChange(of: preferences.showingSettings) {
+            if preferences.showingSettings { audition.pause() }
+        }
+    }
+
+    @ViewBuilder private var library: some View {
         let pending = queue.items.filter { $0.failure == nil }
         let failed = queue.items.filter { $0.failure != nil }
         let recent = queue.visibleRecents
@@ -18,7 +46,10 @@ struct Panel: View {
                 Spacer()
                 Menu {
                     Button("Import…", action: choose)
+                    Button("Paste Audio") { queue.paste(.general) }.keyboardShortcut("v")
                     Button("Refresh", action: queue.refresh)
+                    Divider()
+                    Button("Settings…") { preferences.showingSettings = true }.keyboardShortcut(",")
                     Button("Open Workbench") { workbench(nil) }
                     Button("Diagnostics…", action: diagnostics)
                     Divider()
@@ -30,13 +61,13 @@ struct Panel: View {
                 .fixedSize().accessibilityLabel("Keyframe menu")
             }
             Button(action: choose) {
-                Label("Drop audio or choose files", systemImage: "waveform.badge.plus")
+                Label("Drop audio, paste (⌘V) or choose files", systemImage: "waveform.badge.plus")
                     .font(.headline).frame(maxWidth: .infinity)
                     .frame(height: recent.isEmpty && pending.isEmpty ? 86 : 50)
-                    .background(.mint.opacity(0.1), in: .rect(cornerRadius: 10))
+                    .background(Color.accentColor.opacity(0.1), in: .rect(cornerRadius: 10))
                     .overlay {
                         RoundedRectangle(cornerRadius: 10)
-                            .strokeBorder(.mint, style: StrokeStyle(dash: [5, 4]))
+                            .strokeBorder(Color.accentColor, style: StrokeStyle(dash: [5, 4]))
                     }
             }
             .buttonStyle(.plain)
@@ -44,6 +75,14 @@ struct Panel: View {
                 FileDropTarget(onDrop: queue.enqueue, onClick: choose).accessibilityHidden(true)
             }
             Text("For Voice Memos, drag to Finder first.").font(.caption).foregroundStyle(.secondary)
+            if let message = queue.pasteError {
+                HStack {
+                    Text(message).font(.callout)
+                    Spacer()
+                    Button { queue.pasteError = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).accessibilityLabel("Dismiss paste error")
+                }
+            }
             if let error = queue.error {
                 HStack {
                     Text(error).fixedSize(horizontal: false, vertical: true)
@@ -53,7 +92,7 @@ struct Panel: View {
             }
             if let first = pending.first {
                 heading("Queue", pending.count)
-                queued(first)
+                queued(first, active: true)
             }
             ScrollViewReader { reader in
                 ScrollView {
@@ -73,8 +112,10 @@ struct Panel: View {
                                 Text(item.failure ?? "").font(.caption).lineLimit(3).help(item.failure ?? "")
                             }
                         }
-                        heading("Recent", recent.count)
-                        if recent.isEmpty {
+                        heading("Recent", recent.count, refreshing: queue.refreshing)
+                        if queue.refreshing && recent.isEmpty {
+                            ProgressView("Loading recordings…").controlSize(.small)
+                        } else if recent.isEmpty {
                             Text("No other recordings").foregroundStyle(.secondary)
                         }
                         ForEach(recent) { row in
@@ -99,15 +140,21 @@ struct Panel: View {
                 }.buttonStyle(.link)
             }.font(.caption).foregroundStyle(.secondary)
         }
-        .padding(18).frame(width: 368, height: 532)
+        .padding(18)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.17), value: pending.map(\.id))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.17), value: recent.map(\.id))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.17), value: audition.take)
         .onChange(of: delivery.selected(in: recent).flatMap(Take.init)) { _, selected in
             if audition.take != selected { audition.expand(nil) }
         }
     }
 
-    private func heading(_ title: String, _ count: Int) -> some View {
+    private func heading(_ title: String, _ count: Int, refreshing: Bool = false) -> some View {
         HStack {
             Text(title).font(.headline)
+            if refreshing && count > 0 {
+                ProgressView().controlSize(.mini).accessibilityLabel("Refreshing recordings")
+            }
             Spacer()
             Text("\(count)").foregroundStyle(.secondary).monospacedDigit()
         }
@@ -117,11 +164,15 @@ struct Panel: View {
         Text(value).lineLimit(1).truncationMode(.middle).help(value).accessibilityLabel(value)
     }
 
-    private func queued(_ item: QueueItem) -> some View {
+    private func queued(_ item: QueueItem, active: Bool = false) -> some View {
         HStack {
+            if active { ProgressView().controlSize(.small).accessibilityLabel("Processing") }
             name(item.name)
             Spacer()
-            Text(item.stage).font(.callout.weight(.medium)).fixedSize()
+            Text(item.stage)
+                .contentTransition(.opacity)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: item.stage)
+                .font(.callout.weight(.medium)).fixedSize()
         }
     }
 }
@@ -133,6 +184,7 @@ private struct RecordingRow: View {
     let delivery: Delivery
     let selected: Bool
     let workbench: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var file: PreparedMIDI?
     @State private var failure: String?
     @FocusState private var focused: Bool
@@ -142,6 +194,7 @@ private struct RecordingRow: View {
             header
             if expanded, let take = Take(row) {
                 Transport(audition: audition, take: take)
+                    .transition(.opacity)
             }
         }
     }
@@ -175,7 +228,7 @@ private struct RecordingRow: View {
                 } else if failure != nil {
                     Button("Refresh", action: queue.refresh)
                 } else {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).accessibilityLabel("Preparing MIDI")
                 }
                 Menu {
                     Button("Save As…") { delivery.save(row) }
@@ -202,6 +255,7 @@ private struct RecordingRow: View {
         }
         .padding(4)
         .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: .rect(cornerRadius: 6))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
         .task(id: queue.recentRevision) {
             guard row.kasper != nil else { return }
             file = nil

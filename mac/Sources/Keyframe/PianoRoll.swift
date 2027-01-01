@@ -54,6 +54,23 @@ struct RollLayout {
     }
 }
 
+// A playing seek restarts both audio nodes with a 40 ms lead time.
+// Leave a little playback between previews, including on fast trackpads.
+struct RollScrub {
+    private var last: (time: Date, seconds: Double)?
+
+    mutating func preview(_ seconds: Double, at time: Date) -> Bool {
+        if let last, time.timeIntervalSince(last.time) < 0.08 { return false }
+        last = (time, seconds)
+        return true
+    }
+
+    mutating func finish(_ seconds: Double) -> Bool {
+        defer { last = nil }
+        return last?.seconds != seconds
+    }
+}
+
 struct PianoRoll: View {
     let notes: [RollNote]
     let duration: Double
@@ -61,12 +78,15 @@ struct PianoRoll: View {
     let seek: (Double) -> Void
     @Environment(\.colorSchemeContrast) private var contrast
 
+    @GestureState private var dragX: CGFloat?
+    @State private var scrub = RollScrub()
+
     var body: some View {
         GeometryReader { proxy in
             let time = RollTime(duration: duration, width: proxy.size.width)
             let thickness: CGFloat = contrast == .increased ? 3 : 2
-            let center = min(max(time.x(at: position), thickness), proxy.size.width - thickness)
-            NoteLayer(notes: notes, duration: duration)
+            let center = min(max(dragX ?? time.x(at: position), thickness), proxy.size.width - thickness)
+            NoteLayer(notes: notes, duration: duration, size: proxy.size)
                 .equatable()
                 .overlay(alignment: .leading) {
                     Rectangle().fill(.white).frame(width: thickness)
@@ -75,9 +95,16 @@ struct PianoRoll: View {
                 }
                 .clipShape(.rect(cornerRadius: 7))
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                    seek(time.seconds(at: value.location.x))
-                })
+                .gesture(DragGesture(minimumDistance: 0)
+                    .updating($dragX) { value, x, _ in x = value.location.x }
+                    .onChanged { value in
+                        let seconds = time.seconds(at: value.location.x)
+                        if scrub.preview(seconds, at: value.time) { seek(seconds) }
+                    }
+                    .onEnded { value in
+                        let seconds = time.seconds(at: value.location.x)
+                        if scrub.finish(seconds) { seek(seconds) }
+                    })
         }
         .help("Click or drag to seek. Use Left or Right Arrow to seek one second, Shift for five.")
         .accessibilityElement(children: .ignore)
@@ -98,32 +125,60 @@ struct PianoRoll: View {
     }
 }
 
-// Keep the static drawing independent of transport ticks.
-private struct NoteLayer: View, Equatable {
+// Render once off the main actor. Scrolling and playback only composite a
+// small template image, and appearance changes can retint it in place.
+struct RollRaster: Equatable, Sendable {
     let notes: [RollNote]
     let duration: Double
+    let size: CGSize
+    let scale: CGFloat
+
+    func render() async -> CGImage? {
+        guard size.width > 0, size.height > 0, scale > 0, !Task.isCancelled,
+              let context = CGContext(data: nil, width: Int(ceil(size.width * scale)),
+                  height: Int(ceil(size.height * scale)), bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.translateBy(x: 0, y: CGFloat(context.height))
+        context.scaleBy(x: scale, y: -scale)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        let layout = RollLayout(notes: notes, duration: duration, size: size, scale: scale)
+        for note in notes {
+            if Task.isCancelled { return nil }
+            if let rect = layout.rect(for: note) { context.fill(rect) }
+        }
+        return context.makeImage()
+    }
+}
+
+struct NoteLayer: View, Equatable {
+    let notes: [RollNote]
+    let duration: Double
+    let size: CGSize
     @Environment(\.displayScale) private var scale
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @State private var bitmap: CGImage?
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.duration == rhs.duration && lhs.notes == rhs.notes
+        lhs.size == rhs.size && lhs.duration == rhs.duration && lhs.notes == rhs.notes
     }
 
     var body: some View {
-        let ink: Color = contrast == .increased ? .primary :
-            (scheme == .dark ? .mint : Color(red: 0.01, green: 0.42, blue: 0.35))
-        Canvas { context, size in
-            let layout = RollLayout(notes: notes, duration: duration, size: size, scale: scale)
-            var bars = Path()
-            for note in notes {
-                if let rect = layout.rect(for: note) { bars.addRect(rect) }
+        let raster = RollRaster(notes: notes, duration: duration, size: size, scale: scale)
+        Color(nsColor: .textBackgroundColor)
+            .overlay {
+                if let bitmap {
+                    Image(decorative: bitmap, scale: scale)
+                        .renderingMode(.template).resizable()
+                        .foregroundStyle(contrast == .increased ? Color.primary : Color.accentColor)
+                }
             }
-            context.fill(bars, with: .color(ink))
-        }
-        .background(Color(nsColor: .textBackgroundColor))
-        .overlay {
-            RoundedRectangle(cornerRadius: 7).strokeBorder(.primary.opacity(contrast == .increased ? 1 : 0.15))
-        }
+            .overlay {
+                RoundedRectangle(cornerRadius: 7).strokeBorder(.primary.opacity(contrast == .increased ? 1 : 0.15))
+            }
+            .task(id: raster) {
+                let image = await raster.render()
+                if !Task.isCancelled { bitmap = image }
+            }
     }
 }
