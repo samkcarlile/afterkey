@@ -50,7 +50,7 @@ An unavailable listening render leaves notes and MIDI usable.
 
 ## Upgrade check
 
-Back up the [library and selection marker](../README.md#library-migration).
+Back up the [library and selection marker](library.md).
 After setup, run `./mac/doctor`. Check failed environment, source, weight
 and cache rows individually. Preserve unexpected upstream edits before
 repairing the checkout. Changing weights requires updating the matching pin.

@@ -1,9 +1,11 @@
-# Keyframe · native drop, queue and MIDI delivery
+# Keyframe for macOS
 
-See [everyday launch, diagnostics and release checks](Launch.md) and
-[audition controls](Audition.md). Run from the checkout root on macOS 15
-with Swift 6. The app starts or attaches to a verified local API. The
-earlier checks below deliberately start a separate test API.
+[Install and troubleshoot](Launch.md) · [Audition controls](Audition.md) · [Project setup](../README.md#setup)
+
+The menu bar app imports recordings, queues Kasper transcriptions and
+exports MIDI. It starts or attaches to a verified local API. The integration
+checks below start a separate test API. Run them from the checkout root on
+macOS 15 or later with Swift 6.
 
 ## Reproduce the Phase 2 check
 

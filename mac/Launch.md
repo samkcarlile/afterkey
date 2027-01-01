@@ -65,7 +65,7 @@ the panel was closed. Open the panel to clear it and check for any failures.
   `~/Library/Application Support/Keyframe/Library` when its collection ID
   matches the sibling `active` marker. A broken marker stops launch. Only
   an absent marker selects the legacy checkout’s ignored `.lab`. See
-  [library migration](../README.md) before switching checkouts.
+  [library migration](../docs/library.md) before switching checkouts.
 - No browser, Vite or
   internet connection is required for conversion once set up. If web tools
   are missing, keep using MIDI export. Owned service output is discarded.

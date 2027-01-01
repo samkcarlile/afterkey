@@ -2,7 +2,7 @@
 
 January 1, 2027 · Apple Silicon · Swift 6.1.2 release build · revision `9465b53`
 
-[Phased plan](PERFORMANCE_PLAN.md) · [Measurements and test setup](EXPERIMENTS.md#2027-01-01--mac-performance-review)
+[Phased plan](performance-plan.md) · [Measurements and test setup](../EXPERIMENTS.md#2027-01-01--mac-performance-review)
 
 **Start with transcription throughput.** In a three-recording test, one Kasper batch finished 45% sooner than three separate calls and produced identical notes and MIDI bytes. Long-recording import memory is the next priority. Cached transcription and MIDI delivery were already fast.
 
@@ -27,7 +27,7 @@ Playback preparation includes loading both WAVs and preparing an offline player.
 
 ### 1. High · Batch queued recordings
 
-The [Mac queue](mac/Sources/Keyframe/Queue.swift#L191) waits for each item to finish before importing the next. The [API job runner](lab/jobs.py#L100) passes a single clip to the [pipeline](lab/pipeline.py#L49), which already accepts multiple clips. Each uncached call starts a worker process.
+The [Mac queue](../mac/Sources/Keyframe/Queue.swift#L191) waits for each item to finish before importing the next. The [API job runner](../lab/jobs.py#L100) passes a single clip to the [pipeline](../lab/pipeline.py#L49), which already accepts multiple clips. Each uncached call starts a worker process.
 
 | Three six-second excerpts | Elapsed after import | Peak sampled worker RSS |
 |---|---:|---:|
@@ -40,7 +40,7 @@ Use bounded batches for recordings already waiting. Preserve immediate single-dr
 
 ### 2. High · Reduce peak memory during long imports
 
-[Recording preparation](lab/recordings.py#L71) reads the entire decoded recording into memory. [Level matching](lab/audio.py#L129) creates additional full-length arrays.
+[Recording preparation](../lab/recordings.py#L71) reads the entire decoded recording into memory. [Level matching](../lab/audio.py#L129) creates additional full-length arrays.
 
 | Approximate recording length | Peak Python process RSS |
 |---|---:|
@@ -63,16 +63,16 @@ Evaluate block-based processing with a recording-wide loudness and peak calculat
 
 The columns represent independent tests. Recent timings are warm medians of seven direct Python calls with synthetic manifests and no saved results. Enqueue timings cover synchronous Swift work with prebuilt unique URLs, before any import.
 
-- **Recent.** [The endpoint](lab/api.py#L87) scans the collection to return ten rows. The queue [awaits a refresh after each item](mac/Sources/Keyframe/Queue.swift#L208). Coalesce redundant refreshes and evaluate a rebuildable index that stays correct across CLI, web and Mac writes.
-- **Large drops.** [Enqueue](mac/Sources/Keyframe/Queue.swift#L150) repeatedly scans the growing list for duplicates and stale failures. Use a set for membership and remove superseded failures in one pass. Preserve drop order and retry behavior.
+- **Recent.** [The endpoint](../lab/api.py#L87) scans the collection to return ten rows. The queue [awaits a refresh after each item](../mac/Sources/Keyframe/Queue.swift#L208). Coalesce redundant refreshes and evaluate a rebuildable index that stays correct across CLI, web and Mac writes.
+- **Large drops.** [Enqueue](../mac/Sources/Keyframe/Queue.swift#L150) repeatedly scans the growing list for duplicates and stale failures. Use a set for membership and remove superseded failures in one pass. Preserve drop order and retry behavior.
 
 ### 4. Medium · Reuse prepared MIDI exports
 
-[Ready rows](mac/Sources/Keyframe/Panel.swift#L280) restart MIDI preparation whenever the Recent revision changes. Measure request counts on unchanged refreshes. Reuse preparations by clip and result identity while handling deleted files and protecting user-edited exports.
+[Ready rows](../mac/Sources/Keyframe/Panel.swift#L280) restart MIDI preparation whenever the Recent revision changes. Measure request counts on unchanged refreshes. Reuse preparations by clip and result identity while handling deleted files and protecting user-edited exports.
 
 ### 5. Low · Avoid redundant playback downloads
 
-[Reopening the popover](mac/Sources/Keyframe/App.swift#L208) can restore an expanded take. [Audition](mac/Sources/Keyframe/Audition.swift#L43) downloads both WAVs again. Measure repeated opens on long takes before adding a bounded cache for the last take. Preserve prompt playback shutdown, cancellation and result invalidation.
+[Reopening the popover](../mac/Sources/Keyframe/App.swift#L208) can restore an expanded take. [Audition](../mac/Sources/Keyframe/Audition.swift#L43) downloads both WAVs again. Measure repeated opens on long takes before adding a bounded cache for the last take. Preserve prompt playback shutdown, cancellation and result invalidation.
 
 ## What already works well
 

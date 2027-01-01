@@ -1,0 +1,33 @@
+# Library migration and backups
+
+The app, API and personal CLI commands share one store. An explicit
+`PIANO_LAB_DATA` selects an isolated store. Without an override the checkout’s
+`.lab` remains in use until you activate a copy. Stop Keyframe, the API and
+any CLI writers first. Migration commands always target the current user’s
+Application Support directory. For an isolated rehearsal set a temporary
+`HOME` as well as a disposable source and `PIANO_LAB_DATA`. Back up the source and keep it intact.
+
+1. Run `./piano library-copy .lab` to copy real imports including excerpts,
+   source bytes, flags, saved versions, exports and recovery markers into
+   `~/Library/Application Support/Keyframe/Library`. The command prints the
+   destination and verified counts. Repeat after interruption with the same
+   unchanged source. If files differ, preserve both trees and investigate.
+2. Review the counts and destination before switching. The copy has its own
+   collection UUID so a server on the original store cannot receive new drops.
+   Recording and transcription IDs stay the same. No activation is necessary
+   to keep working in the old collection.
+3. Only when ready, run `./piano library-activate .lab` to verify the offline
+   snapshot again and publish the sibling `active` marker. Restart the clients
+   with no override. Check a saved take, flags and MIDI before updating from
+   another checkout. For a temporary return to the source, start the desired
+   process with `PIANO_LAB_DATA="$PWD/.lab"`. Later edits in the two stores
+   are independent. Preserve both before any rollback.
+
+Back up the entire Application Support/Keyframe directory after activation,
+including the marker and user-edited exports. Synthetic benchmarks, sample banks
+and experiment reports stay in the checkout’s ignored `.lab`. Inference,
+Kasper frame probabilities and listening renders are disposable but private.
+The activated library uses `~/Library/Caches/Keyframe`. Other stores use
+their own `cache` directory. Older Kasper arrays may remain in
+`adapters/kasper/.cache`. Cache eviction can require rebuilding listening
+audio from saved notes. It never requires rerunning inference to export MIDI.

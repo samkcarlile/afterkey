@@ -1,6 +1,6 @@
 # Keyframe Mac performance plan
 
-Use the [review](PERFORMANCE_REVIEW.md) for evidence and the [experiment log](EXPERIMENTS.md) for results. Phase IDs are local to this plan.
+Use the [review](performance-review.md) for evidence and the [experiment log](../EXPERIMENTS.md) for results. Phase IDs are local to this plan.
 
 | Phase | Outcome | Exit check |
 |---|---|---|
@@ -15,7 +15,7 @@ One coordinator owns integration and updates phase status here. After P0, delega
 
 ## Status · January 1, 2027
 
-See [release measurements and limitations](EXPERIMENTS.md#p5--final-release-comparison). The harness runs serially. P1–P3 used separate owners after P0 and shared the first integrated measurement pass. Timing comparisons are local spot checks.
+See [release measurements and limitations](../EXPERIMENTS.md#p5--final-release-comparison). The harness runs serially. P1–P3 used separate owners after P0 and shared the first integrated measurement pass. Timing comparisons are local spot checks.
 
 | Phase | Decision and result |
 |---|---|
