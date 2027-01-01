@@ -16,18 +16,38 @@ check() {
 }
 
 writable() {
-    local dir
-    dir=$(.venv/bin/python -B -m lab.locations) || return 1
-    while [[ ! -e "$dir" && "$dir" == /* ]]; do
-        dir=${dir%/*}
-        [[ -n "$dir" ]] || dir=/
-    done
-    [[ -d "$dir" && -w "$dir" && -x "$dir" ]]
+    .venv/bin/python -B -c '
+import os, sys
+from lab.locations import cache_root, selected_store
+library = selected_store()
+cache = cache_root(library)
+path = library if sys.argv[1] == "library" else cache / sys.argv[1]
+while not path.exists():
+    if path.is_symlink() or path == path.parent:
+        sys.exit(1)
+    path = path.parent
+if not path.is_dir() or not os.access(path, os.W_OK | os.X_OK):
+    sys.exit(1)
+' "$1"
+}
+upstream() {
+    .venv/bin/python -B -c 'import sys; from lab.workers import verify_upstream; verify_upstream(sys.argv[1])' "$1"
+}
+weights() {
+    .venv/bin/python -B -c 'import sys; from lab.workers import verify_weights; verify_weights(sys.argv[1])' "$1"
+}
+archive() {
+    .venv/bin/python -B -c '
+import hashlib, json, sys
+from pathlib import Path
+root = Path("adapters/kasper")
+expected = json.loads((root / "assets.json").read_text())["archive"]
+with (root / "weights/model.tgz").open("rb") as stream:
+    sys.exit(hashlib.file_digest(stream, "sha256").hexdigest() != expected)
+'
 }
 kasper() {
-    [[ -s adapters/kasper/upstream/infer.py &&
-       -d adapters/kasper/weights/audio_to_midi_checkpoints_v0.7.0_ensemble/150000 ]] &&
-        adapters/kasper/.venv/bin/python -IB -c 'import modelutil, importlib.util as u; assert u.find_spec("jax")'
+    adapters/kasper/.venv/bin/python -IB -c 'import modelutil, importlib.util as u; assert u.find_spec("jax")'
 }
 grand() {
     local key
@@ -44,22 +64,33 @@ frontend() {
         '
 }
 transkun() {
-    [[ -x adapters/transkun/.venv/bin/python &&
-       -s adapters/transkun/upstream/transkun/ModelTransformer.py &&
-       -s adapters/transkun/weights/noext.pt && -s adapters/transkun/weights/noext.conf ]]
+    adapters/transkun/.venv/bin/python -IB -c 'import importlib.util as u; assert all(u.find_spec(name) for name in ("torch", "scipy", "numpy"))'
 }
 
-check 'Writable collection' writable
+check 'Writable collection' writable library
+check 'Writable inference cache' writable .
+check 'Writable Kasper probability cache' writable probabilities
+check 'Writable listening render cache' writable renders
+
+# Static dependency checks must work even with a broken active library.
+export PIANO_LAB_DATA="$PWD/.doctor-unused"
+export GIT_OPTIONAL_LOCKS=0
 check 'API environment' .venv/bin/python -B -c 'import mac.service'
 check 'FFmpeg' ffmpeg -version
 check 'ffprobe' ffprobe -version
-check 'Kasper ensemble and Rust decoder' kasper
+check 'Kasper JAX environment and Rust decoder' kasper
+check 'Kasper clean pinned upstream' upstream kasper
+check 'Kasper model archive checksum' archive
+check 'Kasper extracted ensemble weights' weights kasper
 check 'Grand piano samples' grand
-if ((failed)); then
-    echo 'Check permissions, FFmpeg and ./setup. Rebuild with ./mac/build after moving tools.'
-fi
 echo
 echo 'Workbench only'
 check 'Node and Vite' frontend
-check 'Transkun environment and weights' transkun
+check 'Transkun environment' transkun
+check 'Transkun clean pinned upstream' upstream transkun
+check 'Transkun default checkpoint and config' weights transkun
+if ((failed)); then
+    echo 'Check failed items above. Verify permissions and preserve any local upstream edits.'
+    echo 'Use ./setup for missing dependencies and assets. Rebuild with ./mac/build after moving tools.'
+fi
 exit "$failed"

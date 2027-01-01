@@ -9,6 +9,7 @@ from .plot import visualize
 from .recordings import read_manifest, recordings
 from .review import disagreements, failures, summarize
 from .suite import ensure_suite, generate
+from .workers import WorkerError
 
 
 def compare(a, b):
@@ -231,4 +232,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except WorkerError as exc:
+        raise SystemExit(str(exc)) from None

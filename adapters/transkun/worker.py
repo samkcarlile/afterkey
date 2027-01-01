@@ -20,16 +20,20 @@ OPTIONS = json.loads((HERE / "options.json").read_text())
 
 
 def resolve(user):
+    if not isinstance(user, dict):
+        raise TypeError("Transkun options must be a JSON object")
     config = OPTIONS["defaults"] | user
     unknown = config.keys() - OPTIONS["defaults"].keys()
     if unknown:
         raise ValueError(f"Unknown Transkun options {unknown}")
     if config["checkpoint"] not in OPTIONS["checkpoints"]:
         raise ValueError(f"Choose from {OPTIONS['checkpoints']}")
+    for key in ("hop", "segment", "interval_bias"):
+        value = config[key]
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError(f"{key} must be a finite number")
     if not 0.25 <= config["hop"] < config["segment"] <= 32:
         raise ValueError("Expected 0.25 <= hop < segment <= 32 seconds")
-    if not math.isfinite(config["interval_bias"]):
-        raise ValueError("interval_bias must be finite")
     if type(config["merge_incomplete"]) is not bool:
         raise TypeError("merge_incomplete must be a boolean")
     if type(config["threads"]) is not int or not 1 <= config["threads"] <= 32:

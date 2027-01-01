@@ -27,7 +27,12 @@ def test_offline_switch_and_reuse(monkeypatch, tmp_path):
         for _, folder in jobs:
             core.save(
                 folder / "raw.json",
-                {"notes": [note(60, 0.1, 0.2)], "config": {}, "version": "test"},
+                {
+                    "notes": [note(60, 0.1, 0.2)],
+                    "config": {},
+                    "version": "test",
+                    "seconds": 1,
+                },
             )
         return {}
 

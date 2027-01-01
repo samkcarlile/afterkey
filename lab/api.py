@@ -15,7 +15,7 @@ from .audio import crop, midi
 from .jobs import JobQueue
 from .recordings import Clip, prepare, read_manifest, recordings
 from .store import atomic, load, save
-from .workers import models
+from .workers import WorkerError, models
 
 app = FastAPI()
 app.add_middleware(
@@ -200,8 +200,12 @@ def submit(ident: str, request: Request):
     touch(clip)
     try:
         return {"job": jobs.submit(clip, request.configs)}
+    except WorkerError as exc:
+        raise HTTPException(409, str(exc)) from exc
     except FileNotFoundError:
-        raise HTTPException(409, "Audio missing. Import the recording again.")
+        raise HTTPException(409, "Audio or adapter missing. Check Diagnostics.")
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid model settings") from exc
 
 
 @app.get("/api/jobs/{key}")

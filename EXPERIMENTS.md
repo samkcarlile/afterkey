@@ -161,3 +161,7 @@ The two-AAC release fixture ran real Kasper, recovered interrupted work and pres
 ### Keyframe phase 11 · Separate workbench workflows and preserve unaffected audio tracks
 
 Smoke passed. Inspected 1440×900 and 950×730 synthetic views. Loop 5s tracked 4.321 → 0.171 seconds through 1/2/3 and X twice per model, with corresponding playhead movement and MThd selection export. Changing and rebuilding Kasper kept Transkun playing with just one new audio request. Electric and pluck switches worked. A conflicting save preserved both the draft and concurrent flag after retry. Independent review prompted earlier result pinning, control locking during saves and cancellation of scheduled gain changes.
+
+### Keyframe phase 12 · Verify adapter assets and isolate inference, decoding and render caches
+
+Both real workers ran against four isolated synthetic conditions. Every curated baselines/v1 metric matched and all eight note arrays were identical to Phase 9. A Kasper onset threshold of 0.3 on fluid-room.m4a regenerated notes with two member cache hits. The independent ensemble verifier confirmed 336 notes across 3901 frames. Review led to binding cache digests to keys, verifying extracted weights and keeping diagnostics usable with broken storage. Tests exercise damaged probabilities, invalid upstream state and saved history with missing adapter metadata. Model smoke passed (51 Python and 25 Bun), as did four adapter option tests, mac/doctor and 33 Swift tests including synthetic delivery and audition. No live library changes.

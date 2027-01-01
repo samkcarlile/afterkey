@@ -24,6 +24,8 @@ Drag a recording from Finder onto
 the menu bar icon. For Voice Memos, drag to Finder first. Drag the finished
 MIDI into Logic Pro or Bitwig Studio. See [local launch and troubleshooting](mac/Launch.md).
 
+See the [adapter contract and upgrade checks](docs/adapter-contract.md) for cache reuse and diagnostics.
+
 ## Library migration
 
 The app, API and personal CLI commands share one store. An explicit

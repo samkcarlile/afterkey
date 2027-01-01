@@ -74,6 +74,7 @@ def experiment(clips, configs, refs=None, refresh=False, label="run"):
                     "version",
                     "renderer",
                     "fingerprint",
+                    "stages",
                     "seconds",
                     "cached",
                     "peak_worker_rss_mb",

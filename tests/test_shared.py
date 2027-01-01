@@ -185,7 +185,9 @@ def test_repair_retry_and_settings(client, tmp_path, monkeypatch):
         == key
     )
     assert len(calls) == 3
-    monkeypatch.setattr(workers, "fingerprint_model", lambda model: "new revision")
+    monkeypatch.setattr(
+        workers, "fingerprint_model", lambda model, config=None: "new revision"
+    )
     assert wait(client, submit(client, clip))["results"]["kasper"] != key
     assert len(calls) == 4
 

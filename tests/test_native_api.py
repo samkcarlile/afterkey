@@ -84,7 +84,8 @@ def jobs(library, monkeypatch):
         calls.append(model)
         for _, folder in jobs:
             store.save(
-                folder / "raw.json", {"notes": [], "version": "stub", "config": config}
+                folder / "raw.json",
+                {"notes": [], "version": "stub", "seconds": 1, "config": config},
             )
         return {}
 

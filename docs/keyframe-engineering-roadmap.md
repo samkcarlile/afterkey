@@ -27,7 +27,7 @@ The layouts below illustrate ownership. Choose the simplest design that meets th
 | 9 | Clear Python backend responsibilities | Implemented · concurrency tests and eight baseline comparisons |
 | 10 | Predictable Mac app lifecycle and delivery | Implemented · native release, offline audition and delivery fixtures |
 | 11 | Independently testable workbench workflows | Implemented · 25 Bun tests and named browser session |
-| 12 | Consistent model adapters and diagnostics | Pending |
+| 12 | Consistent model adapters and diagnostics | Implemented · model smoke, diagnostics, decoder reuse and eight unchanged baselines |
 
 ## 6 · Correctness and regression coverage
 

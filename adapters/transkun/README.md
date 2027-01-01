@@ -4,6 +4,7 @@ From the repository root, after the main Python environment and piano samples ar
 
 ```sh
 ./adapters/transkun/setup.sh
+adapters/transkun/.venv/bin/python adapters/transkun/test_options.py
 adapters/transkun/.venv/bin/python adapters/transkun/smoke.py
 .venv/bin/python -m lab bench --models transkun --config '{"transkun":{"checkpoint":"aug"}}' --label transkun-aug
 ```
@@ -28,7 +29,7 @@ The [author's table](https://github.com/Yujia-Yan/Transkun#model-cards) distingu
 - [Reference transcribe](https://github.com/Yujia-Yan/Transkun/blob/c5cb8370e17b4a1650b5971ba87ee4b0d208e5b6/transkun/transcribe.py) uses [ModelTransformer.transcribe](https://github.com/Yujia-Yan/Transkun/blob/c5cb8370e17b4a1650b5971ba87ee4b0d208e5b6/transkun/ModelTransformer.py#L730) with full-segment decoding. Keep `hop` below `segment`. Both are seconds. Large segments increase memory quadratically. `merge_incomplete` joins incomplete segments using upstream boundary logic. The wrapper fixes `discardSecondHalf=False` like the CLI. That upstream branch appears to compare frame indices to a sample count. Velocity is hardcoded to Hamming mode in this call.
 - The semi-CRF chooses a global interval sequence per pitch inside each segment with Viterbi. There is no upstream onset-confidence threshold. Our optional `interval_bias` adds a scalar to the 88 note interval scores before decoding, leaving skip and pedal scores alone. Zero preserves upstream behavior. A positive bias favors additional events and can encourage splitting. This is an experiment, not a calibrated probability.
 - `raw_events` preserves the exact decoded events returned by Transkun, including negative pedal IDs (-64, -67), velocities and boundary flags. Dense score tensors are transient. Exportable `notes` includes only positive pitches and positive-duration events inside the clip. It clips ends to the audio duration and maps zero velocity to one to avoid MIDI note-off semantics. Since pedal controls are absent from the common playback track, noext may sound short even with good onset recall. A fair test of key releases needs a human reference with pedal controls separate.
-- All adapter inputs to cache invalidation live alongside the worker. Keep `assets.json`, `options.json` and `uv.lock` current. A local change only inside the ignored upstream tree bypasses cache invalidation. Pin a new revision and use `--refresh` when evaluating upstream changes.
+- All adapter inputs to cache invalidation live alongside the worker. Keep `assets.json`, `options.json` and `uv.lock` current. Setup and the shared worker preflight require the pinned upstream commit and a clean working tree. Preserve any local changes separately before restoring the pin. Use `test_options.py` to verify config validation without inference.
 
 ## Related research
 

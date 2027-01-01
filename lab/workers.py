@@ -1,5 +1,7 @@
 """Adapter discovery, inference identity and subprocess lifecycle."""
 
+import hashlib
+import json
 import os
 import platform
 import subprocess
@@ -20,13 +22,125 @@ def models():
     }
 
 
+class WorkerError(RuntimeError):
+    """Safe to show to users. Subprocess details stay in the private cache."""
+
+
+def verify_upstream(model):
+    base = ROOT / "adapters" / model
+    pin = load(base / "assets.json")["commit"]
+    try:
+
+        def git(*args):
+            return subprocess.check_output(
+                ["git", "--no-optional-locks", "-C", str(base / "upstream"), *args],
+                stderr=subprocess.DEVNULL,
+                text=True,
+            ).strip()
+
+        if git("rev-parse", "HEAD") == pin and not git(
+            "status", "--porcelain", "-uall"
+        ):
+            return
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    raise WorkerError(f"Check {model} upstream revision and local changes.")
+
+
+def _sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def verify_weights(model, checkpoint=None):
+    base = ROOT / "adapters" / model
+    assets = load(base / "assets.json")
+    weights = base / "weights"
+    try:
+        if model == "kasper":
+            root = weights / f"audio_to_midi_checkpoints_{assets['version']}_ensemble"
+            files = {
+                str(p.relative_to(weights)): _sha(p)
+                for p in root.rglob("*")
+                if p.is_file()
+            }
+            if digest(files) == assets["extracted"]:
+                return
+        else:
+            name = checkpoint or load(base / "options.json")["defaults"]["checkpoint"]
+            pin = assets["checkpoints"][name]
+            if (
+                _sha(weights / f"{name}.pt") == pin["weights"]
+                and _sha(weights / f"{name}.conf") == pin["conf"]
+            ):
+                return
+    except (OSError, KeyError):
+        pass
+    raise WorkerError(f"Check {model} checkpoint files. Run the adapter setup.")
+
+
+def stages(model, config=None):
+    """Pinned inputs determine reuse. Verify actual assets before inference."""
+    if model not in ("kasper", "transkun"):
+        raise ValueError("Unknown model")
+    base = ROOT / "adapters" / model
+    options = load(base / "options.json")
+    defaults = options["defaults"]
+    assets = load(base / "assets.json")
+    checkpoint = (config or {}).get("checkpoint", defaults["checkpoint"])
+    if not isinstance(checkpoint, str) or checkpoint not in options["checkpoints"]:
+        raise ValueError("Invalid checkpoint")
+    if model == "kasper":
+        inference = digest(assets, base / "probabilities.py", base / "requirements.txt")
+        return {
+            "upstream": assets["commit"],
+            "inference": inference,
+            "decoder": digest(base / "worker.py", defaults),
+        }
+    pin = assets["checkpoints"][checkpoint]
+    return {
+        "upstream": assets["commit"],
+        "inference": digest(
+            assets["commit"],
+            pin["weights"],
+            pin["conf"],
+            base / "worker.py",
+            base / "uv.lock",
+            defaults,
+        ),
+    }
+
+
+def fingerprint_model(model, config=None):
+    try:
+        return digest(stages(model, config))
+    except (
+        OSError,
+        KeyError,
+        TypeError,
+        IndexError,
+        AttributeError,
+        json.JSONDecodeError,
+    ) as exc:
+        raise WorkerError(f"Check {model} adapter files. Run ./mac/doctor.") from exc
+
+
 def worker(model, jobs, config, progress):
     base = ROOT / "adapters" / model
+    try:
+        revisions = stages(model, config)
+        verify_upstream(model)
+        verify_weights(model, config.get("checkpoint"))
+    except (OSError, KeyError, ValueError) as exc:
+        raise WorkerError(f"Check {model} adapter files and configuration.") from exc
+    if not os.access(base / ".venv/bin/python", os.X_OK):
+        raise WorkerError(f"Missing {model} environment. Run the adapter setup.")
     request = jobs[0][1] / "request.json"
     save(
         request,
         {
             "config": config,
+            "inference_revision": revisions["inference"],
             "jobs": [
                 {"audio": str(audio), "output": str(folder / "raw.json")}
                 for audio, folder in jobs
@@ -54,26 +168,14 @@ def worker(model, jobs, config, progress):
                 pass
             time.sleep(0.15)
     if proc.returncode:
-        raise RuntimeError(f"{model} failed. See {log}\n" + log.read_text()[-1500:])
+        raise WorkerError(f"{model} failed. Check model settings and run ./mac/doctor.")
     return {
+        "stages": revisions,
         "batch_wall_s": time.monotonic() - start,
         "batch_size": len(jobs),
         "peak_worker_rss_mb": peak / 1e6,
         "platform": platform.platform(),
     }
-
-
-def fingerprint_model(model):
-    if model not in models():
-        raise ValueError("Unknown model")
-    base = ROOT / "adapters" / model
-    return digest(
-        *sorted(
-            p
-            for p in base.iterdir()
-            if p.suffix in (".py", ".json", ".lock", ".txt", ".sh")
-        )
-    )
 
 
 @lru_cache(maxsize=128)
@@ -94,5 +196,5 @@ def inference_key(clip, model, config=None, *, fingerprint=None):
         stat.st_ctime_ns,
     )
     return digest(
-        model, audio_hash, config or {}, fingerprint or fingerprint_model(model)
+        model, audio_hash, config or {}, fingerprint or fingerprint_model(model, config)
     )

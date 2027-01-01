@@ -7,7 +7,7 @@ from threading import Lock
 
 from .pipeline import run
 from .results import RenderError, current_key, ready_result
-from .workers import inference_key
+from .workers import WorkerError, inference_key
 
 
 @dataclass
@@ -15,6 +15,7 @@ class Task:
     stage: str = "queued"
     result: str | None = None
     cached: bool = False
+    error: str | None = None
 
     @property
     def running(self):
@@ -40,7 +41,7 @@ def snapshot(tasks):
         if task.stage == "error":
             # Worker exceptions may contain private paths and subprocess logs.
             reason = "rendering failed. MIDI available" if task.result else "failed"
-            return state("error", f"{model} {reason}")
+            return state("error", task.error or f"{model} {reason}")
     return state("done", "Ready")
 
 
@@ -94,11 +95,15 @@ class JobQueue:
         with self.lock:
             if not task.running:
                 return  # A shared prediction already failed.
+        failure = None
         try:
             [result] = run([clip], model, config, progress=progress)
             stage, result_id, reused = "done", result["id"], result["cached"]
         except RenderError as exc:
             stage, result_id, reused = "error", exc.result_id, exc.cached
+        except WorkerError as exc:
+            failure = str(exc)
+            stage, result_id, reused = "error", None, False
         except Exception:  # noqa: BLE001 - fail the job and release reservations
             stage, result_id, reused = "error", None, False
 
@@ -110,9 +115,11 @@ class JobQueue:
             if stage == "error" and task.stage == "processing":
                 for other in group.values():
                     other.stage = "error"
+                    other.error = failure
                 group.clear()
             if not group:
                 del self.pending[key]
+            task.error = failure
             task.stage, task.result, task.cached = stage, result_id, reused
             for request, job in list(self.active.items()):
                 if not any(t.running for t in self.jobs[job].values()):

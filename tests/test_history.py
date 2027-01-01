@@ -14,7 +14,9 @@ from lab.audio import SR, midi, note
 @pytest.fixture
 def library(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "DATA", tmp_path)
-    monkeypatch.setattr(workers, "fingerprint_model", lambda model: "today")
+    monkeypatch.setattr(
+        workers, "fingerprint_model", lambda model, config=None: "today"
+    )
     monkeypatch.setattr(
         pipeline, "worker", lambda *args: pytest.fail("unexpected inference")
     )
@@ -80,9 +82,11 @@ def test_changed_defaults_and_empty_cache(library, monkeypatch):
     assert len(set(exports.values())) == 3
 
     # Switching back to old software makes the oldest saved default current again.
-    monkeypatch.setattr(workers, "fingerprint_model", lambda model: "old")
+    monkeypatch.setattr(workers, "fingerprint_model", lambda model, config=None: "old")
     assert_preferred(client, clip, first, True)
-    monkeypatch.setattr(workers, "fingerprint_model", lambda model: "today")
+    monkeypatch.setattr(
+        workers, "fingerprint_model", lambda model, config=None: "today"
+    )
     today = legacy(clip, "today", 63)
     assert_preferred(client, clip, today, True)
     for key, data in exports.items():
@@ -132,3 +136,19 @@ def test_report_can_reuse_legacy_notes_without_profile(library):
     assert entry["id"] == key and entry["cached"]
     assert entry["batch_wall_s"] is None
     assert (run / clip["id"] / "kasper.mid").read_bytes().startswith(b"MThd")
+
+
+def test_missing_adapter_metadata_preserves_history(library, monkeypatch):
+    client, clip = library
+    saved = legacy(clip, "yesterday", 60)
+
+    def unavailable(*args):
+        raise workers.WorkerError("Check kasper adapter files.")
+
+    monkeypatch.setattr(workers, "fingerprint_model", unavailable)
+    assert_preferred(client, clip, saved, False)
+    url = "/api/clips/" + clip["id"]
+    response = client.post(f"{url}/run", json={"configs": {"kasper": {}}})
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Check kasper adapter files."
+    assert client.get(f"{url}/midi/{saved}").content.startswith(b"MThd")

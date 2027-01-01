@@ -3,8 +3,29 @@
 from . import store, workers
 from .locations import cache_root
 from .results import current_key, publish, published, read_predictions
-from .store import load, lock, save
+from .store import digest, load, lock, save
 from .workers import inference_key, worker
+
+
+def valid_output(raw):
+    return (
+        isinstance(raw, dict)
+        and isinstance(raw.get("version"), str)
+        and bool(raw["version"].strip())
+        and isinstance(raw.get("config"), dict)
+        and type(raw.get("seconds")) in (float, int)
+        and raw["seconds"] >= 0
+        and not {
+            "id",
+            "clip",
+            "requested",
+            "renderer",
+            "cached",
+            "fingerprint",
+            "stages",
+            "raw_digest",
+        }.intersection(raw)
+    )
 
 
 def _cached(key):
@@ -12,9 +33,15 @@ def _cached(key):
     try:
         profile = load(folder / "profile.json")
         raw = read_predictions(folder / "raw.json")
-        if isinstance(profile, dict) and raw:
+        if (
+            isinstance(profile, dict)
+            and profile.get("cache_key") == key
+            and raw
+            and profile.get("raw_digest") == digest(raw)
+            and valid_output(raw)
+        ):
             return profile | raw
-    except (FileNotFoundError, ValueError):
+    except (OSError, ValueError):
         pass
     return None
 
@@ -25,7 +52,7 @@ def run(clips, model, config=None, refresh=False, progress=print):
 
 
 def _run(clips, model, config, refresh, progress):
-    fingerprint = workers.fingerprint_model(model)
+    fingerprint = workers.fingerprint_model(model, config)
     jobs = {}
     outputs = []
     predictions = {}
@@ -51,11 +78,14 @@ def _run(clips, model, config, refresh, progress):
         for key, (_, pending) in jobs.items():
             path = pending / "raw.json"
             raw = read_predictions(path)
-            if not raw:
-                raise ValueError(f"Invalid worker output {pending}")
-            predictions[key] = profile | raw
+            if not valid_output(raw):
+                raise workers.WorkerError(
+                    f"Invalid {model} output. Check adapter compatibility."
+                )
+            metadata = profile | {"raw_digest": digest(raw), "cache_key": key}
+            predictions[key] = metadata | raw
             path.replace(pending.parent / "raw.json")
-            save(pending.parent / "profile.json", profile)
+            save(pending.parent / "profile.json", metadata)
     results = []
     for clip, key, saved in outputs:
         result = dict(

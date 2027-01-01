@@ -14,7 +14,7 @@ from .audio import SR, midi, synth
 from .locations import cache_root
 from .samples import ROOT
 from .store import atomic, digest, load, lock, save
-from .workers import inference_key, models
+from .workers import WorkerError, inference_key
 
 
 class RenderError(RuntimeError):
@@ -22,7 +22,9 @@ class RenderError(RuntimeError):
 
 
 def _renderer():
-    return digest(ROOT / "lab/audio.py", ROOT / "lab/samples.py")
+    samples = load(ROOT / "lab/samples.json")
+    bank = {k: v for k, v in samples.items() if k.startswith("salamander/")}
+    return digest(ROOT / "lab/audio.py", bank)
 
 
 def _destination(clip, key):
@@ -42,7 +44,9 @@ def read_predictions(path):
         ):
             return None
         if isinstance(raw["notes"], list) and all(
-            0 <= n["start"] < n["end"]
+            type(n["start"]) in (int, float)
+            and type(n["end"]) in (int, float)
+            and 0 <= n["start"] < n["end"]
             and math.isfinite(n["end"])
             and type(n["pitch"]) is int
             and type(n["velocity"]) is int
@@ -116,7 +120,16 @@ def render_path(clip, key, result=None, *, writing=False):
 
 
 def rendered(clip, key, result):
-    if not result or result.get("renderer") != _renderer():
+    if not result:
+        return False
+    renderer = _renderer()
+    # Same audio code and sample bank as the pre-stage-fingerprint release.
+    # Preserve its existing listening copies without accepting later bank changes.
+    if result.get("renderer") != renderer and not (
+        renderer == "bf2318f80759221d39127f10c40a757f7a3e6ea9b5cbaa20c470f701e21a6b75"
+        and result.get("renderer")
+        == "ba5fa3bfeed6c2c84745790801264fffbf3910eb9abd95e7157dcb69b54669a0"
+    ):
         return False
     try:
         info = sf.info(render_path(clip, key, result))
@@ -132,10 +145,10 @@ def ready_result(clip, key):
 
 def default_keys(clip):
     keys = {}
-    for model in models():
+    for model in ("kasper", "transkun"):
         try:
             keys[model] = current_key(clip, inference_key(clip, model))
-        except OSError:
+        except (OSError, ValueError, WorkerError):
             continue  # An unavailable model/input never hides history.
     return keys
 

@@ -15,8 +15,10 @@ if not source.exists():
     subprocess.run(["git", "-C", str(source), "fetch", "--depth=1", repo, commit], check=True)
     subprocess.run(["git", "-C", str(source), "checkout", "--detach", commit], check=True)
 
-if subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"]).decode().strip() != commit:
-    raise RuntimeError(f"Expected upstream revision {commit}, check upstream checkout")
+git = ["git", "--no-optional-locks", "-C", str(source)]
+revision = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+if revision != commit or subprocess.check_output([*git, "status", "--porcelain", "-uall"]):
+    raise RuntimeError(f"Expected a clean upstream checkout of {commit}")
 
 Path("weights").mkdir(exist_ok=True)
 for name, spec in assets["checkpoints"].items():
