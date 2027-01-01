@@ -157,3 +157,7 @@ The public lab.core facade and HTTP jobs use one pipeline. Synthetic CLI and que
 ### Keyframe phase 10 · Track submitted work and audition only the selected transcription
 
 The two-AAC release fixture ran real Kasper, recovered interrupted work and preserved MIDI across restart. Isolated service, library, drag pasteboard and offline audition checks passed. Fixed a flaky foreign-listener test by consuming the complete port line. Simulated an output change. Physical device swaps and Finder, Logic and Bitwig drags remain manual. Smoke passed with 33 Python tests. Warm recents avoided reading unrelated notes in 100 versions. Metadata is still statted per version with up to 4096 summaries cached. Review led to a missing-version restart hint and clearing stale reuse badges.
+
+### Keyframe phase 11 · Separate workbench workflows and preserve unaffected audio tracks
+
+Smoke passed. Inspected 1440×900 and 950×730 synthetic views. Loop 5s tracked 4.321 → 0.171 seconds through 1/2/3 and X twice per model, with corresponding playhead movement and MThd selection export. Changing and rebuilding Kasper kept Transkun playing with just one new audio request. Electric and pluck switches worked. A conflicting save preserved both the draft and concurrent flag after retry. Independent review prompted earlier result pinning, control locking during saves and cancellation of scheduled gain changes.

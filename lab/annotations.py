@@ -55,6 +55,8 @@ def replace(root: Path, items: list[Annotation], revision: str):
     state = _state(items)
     with lock("annotations-" + root.name):
         if not revision or revision != read(root)["annotation_revision"]:
-            raise Conflict("Flags changed or unavailable. Reload before editing.")
+            raise Conflict(
+                "Flags changed or unavailable. Review the latest flags before saving again."
+            )
         save(root / "annotations.json", state["annotations"])
     return state

@@ -7,7 +7,7 @@ export const sourceLabels = {
   transkun: "Transkun MIDI",
 };
 
-export function switchTarget(source: Source, last: Model, available: Source[]) {
+export function switchTarget(source: Source, last: Model, available: Source[]): Source | undefined {
   if (source !== "original") return available.includes("original") ? "original" : undefined;
   return available.includes(last) ? last : models.find((m) => available.includes(m));
 }

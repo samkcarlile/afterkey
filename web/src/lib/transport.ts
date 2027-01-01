@@ -16,10 +16,10 @@ export class Transport {
   private offset = 0;
   private loop: Span | null = null;
   private tracks: Track[] = [];
+  private retiring = new Set<Track>();
   private output: GainNode;
   private buffers = new Map<Source, AudioBuffer>();
   private parts = new Map<Model, Part>();
-  private instrument: Instrument = "grand";
   private revision = 0;
   source: Source = "original";
   playing = false;
@@ -33,16 +33,29 @@ export class Transport {
   setVolume(value: number) {
     this.output.gain.setTargetAtTime(value, this.ctx.currentTime, 0.005);
   }
-  load(key: Source, buffer: AudioBuffer, notes?: Note[]) {
-    this.buffers.set(key, buffer);
-    if (key !== "original" && notes) {
-      this.parts.set(key, { grand: buffer, notes, renders: new Map() });
-    }
-    if (this.playing) this.seek(this.time());
+  available() {
+    return [...this.buffers.keys()];
+  }
+  unload(key: Source) {
+    if (this.playing && this.source === key && this.buffers.has(key)) this.pause();
+    if (key !== "original" && this.parts.delete(key)) this.revision++;
+    this.buffers.delete(key);
+    this.tracks = this.tracks.filter((track) => {
+      if (track.key !== key) return true;
+      track.src.stop();
+      track.src.disconnect();
+      track.gain.disconnect();
+      return false;
+    });
+  }
+  // MIDI only becomes playable once rendered with the chosen instrument.
+  load(key: Source, buffer: AudioBuffer, notes: Note[] = []) {
+    this.unload(key);
+    if (key === "original") this.replace([[key, buffer]]);
+    else this.parts.set(key, { grand: buffer, notes, renders: new Map() });
   }
   async setInstrument(instrument: Instrument) {
     const revision = ++this.revision;
-    if (instrument === this.instrument) return;
     const next = await Promise.all(
       [...this.parts].map(async ([key, part]) => {
         if (instrument === "grand") return [key, part.grand] as const;
@@ -58,21 +71,25 @@ export class Transport {
       }),
     );
     if (revision !== this.revision) return;
-    this.instrument = instrument;
-    for (const [key, buffer] of next) this.buffers.set(key, buffer);
-    if (!this.playing) return;
-
-    // Crossfade both replacement renders at one future sample without disturbing the original.
+    this.replace(next);
+  }
+  private replace(next: readonly (readonly [Source, AudioBuffer])[]) {
+    // All changed tracks join at one future sample on the existing clock.
     const when = Math.max(this.startTime, this.ctx.currentTime + 0.012);
     const position = playhead(this.offset, when - this.startTime, this.loop, this.duration);
-    if (position >= this.duration) return;
-    this.tracks = this.tracks.map((track) => {
-      const buffer = this.buffers.get(track.key);
-      if (track.key === "original" || !buffer) return track;
-      track.gain.gain.setTargetAtTime(0, when, 0.004);
-      track.src.stop(when + 0.04);
-      return this.startTrack(track.key, buffer, when, position, true);
-    });
+    for (const [key, buffer] of next) {
+      if (this.buffers.get(key) === buffer) continue;
+      this.buffers.set(key, buffer);
+      if (!this.playing || position >= this.duration) continue;
+      const old = this.tracks.find((track) => track.key === key);
+      if (old) {
+        old.gain.gain.setTargetAtTime(0, when, 0.004);
+        this.retiring.add(old);
+        old.src.stop(when + 0.04);
+        this.tracks = this.tracks.filter((track) => track !== old);
+      }
+      this.tracks.push(this.startTrack(key, buffer, when, position, true));
+    }
   }
   time() {
     return playhead(
@@ -86,17 +103,19 @@ export class Transport {
     this.source = key;
     const now = this.ctx.currentTime;
     for (const track of this.tracks) {
+      track.gain.gain.cancelScheduledValues(now);
       track.gain.gain.setTargetAtTime(track.key === key ? 1 : 0, now, 0.003);
     }
   }
   pause() {
     this.offset = this.time();
     this.playing = false;
-    for (const { src, gain } of this.tracks) {
+    for (const { src, gain } of [...this.tracks, ...this.retiring]) {
       src.stop();
       src.disconnect();
       gain.disconnect();
     }
+    this.retiring.clear();
     this.tracks = [];
   }
   private startTrack(
@@ -117,12 +136,14 @@ export class Transport {
     gain.gain.value = !fade && key === this.source ? 1 : 0;
     if (fade && key === this.source) gain.gain.setTargetAtTime(1, when, 0.004);
     src.connect(gain).connect(this.output);
+    const track = { key, src, gain };
     src.onended = () => {
+      this.retiring.delete(track);
       src.disconnect();
       gain.disconnect();
     };
     src.start(when, offset);
-    return { key, src, gain };
+    return track;
   }
   play() {
     if (this.playing || !this.buffers.has(this.source)) return;
@@ -156,4 +177,11 @@ export class Transport {
     this.buffers.clear();
     this.parts.clear();
   }
+}
+
+// A slower requested track must not make Play audition a faster, unrelated one.
+export function playbackSource(chosen: Source, available: Source[], pending: Source[]) {
+  if (available.includes(chosen)) return { source: chosen, loading: false };
+  if (pending.includes(chosen)) return { source: chosen, loading: true };
+  return { source: available[0] ?? chosen, loading: !available.length && pending.length > 0 };
 }
