@@ -1,0 +1,69 @@
+#!/usr/bin/swift
+import AppKit
+
+let files = FileManager.default
+let mac = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+let identifier = "local.pianolab.Keyframe"
+
+func stop(_ message: String) -> Never {
+    FileHandle.standardError.write(Data("Keyframe: \(message)\n".utf8))
+    exit(1)
+}
+
+func run(_ tool: URL, _ arguments: [String]) throws {
+    let process = Process()
+    process.executableURL = tool
+    process.arguments = arguments
+    try process.run()
+    process.waitUntilExit()
+    if process.terminationStatus != 0 {
+        throw NSError(domain: "Keyframe", code: Int(process.terminationStatus),
+                      userInfo: [NSLocalizedDescriptionKey: "\(tool.lastPathComponent) failed."])
+    }
+}
+
+func checkIdle() throws {
+    if !NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty {
+        throw NSError(domain: "Keyframe", code: 1, userInfo: [
+            NSLocalizedDescriptionKey: "Quit Keyframe from its menu bar before installing."
+        ])
+    }
+}
+
+func install() throws {
+    guard CommandLine.arguments.count == 1 else { stop("Usage: ./mac/install") }
+    guard let home = ProcessInfo.processInfo.environment["HOME"], home.hasPrefix("/") else {
+        stop("Expected an absolute home directory.")
+    }
+    let folder = URL(fileURLWithPath: home).appendingPathComponent("Applications")
+    let target = folder.appendingPathComponent("Keyframe.app")
+    try checkIdle()
+    let updating = files.fileExists(atPath: target.path)
+    if updating {
+        guard try target.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false,
+              Bundle(url: target)?.bundleIdentifier == identifier else {
+            stop("Refusing to replace an unrelated app or link at \(target.path).")
+        }
+    }
+
+    try run(mac.appendingPathComponent("build"), ["release"])
+    try files.createDirectory(at: folder, withIntermediateDirectories: true)
+    let staging = folder.appendingPathComponent(".keyframe-\(UUID())")
+    try files.createDirectory(at: staging, withIntermediateDirectories: false)
+    defer { try? files.removeItem(at: staging) }
+    let copy = staging.appendingPathComponent("Keyframe.app")
+    try files.copyItem(at: mac.appendingPathComponent(".build/Keyframe.app"), to: copy)
+    try run(URL(fileURLWithPath: "/usr/bin/codesign"), ["--verify", "--strict", copy.path])
+
+    // Publish the verified bundle in one operation on the destination volume.
+    // On update the old bundle moves into our staging directory for cleanup.
+    try checkIdle()
+    let flags = UInt32(updating ? RENAME_SWAP : RENAME_EXCL)
+    guard renamex_np(copy.path, target.path, flags) == 0 else {
+        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+    print("Installed \(target.path)")
+    print("Launch with: open \"$HOME/Applications/Keyframe.app\"")
+}
+
+do { try install() } catch { stop("Install failed. \(error.localizedDescription)") }

@@ -43,7 +43,15 @@ func api(_ path: String, form: [String] = []) throws -> Data {
 @MainActor
 func test() async throws {
     let files = FileManager.default
-    let bundle = URL(filePath: #filePath).deletingLastPathComponent().appending(path: ".build/Keyframe.app")
+    let bundle: URL
+    switch Array(CommandLine.arguments.dropFirst()) {
+    case []:
+        bundle = URL(filePath: #filePath).deletingLastPathComponent().appending(path: ".build/Keyframe.app")
+    case ["--installed"]:
+        bundle = files.homeDirectoryForCurrentUser.appending(path: "Applications/Keyframe.app")
+    default:
+        throw Failure("Usage: swift mac/clean-launch.swift [--installed]")
+    }
     guard NSRunningApplication.runningApplications(withBundleIdentifier: "local.pianolab.Keyframe").isEmpty,
           portFree() else { throw Failure("Quit Keyframe and free port 18746 first.") }
     _ = try run("/usr/bin/codesign", ["--verify", "--strict", bundle.path])

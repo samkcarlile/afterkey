@@ -1,12 +1,30 @@
 # Keyframe on this Mac
 
-From the configured checkout, run `./mac/doctor` then `./mac/build release`.
-The script verifies the ad hoc signature. Reveal the printed path with
-Finder’s ⇧⌘G. Double-click Keyframe.app and look for the three staggered
-notes in the menu bar. Keep the checkout in place. The ignored bundle
-records its location and the tool directories available at build time.
-Rebuild after moving the checkout or changing FFmpeg or Node. This is
-a local build. Distribution remains deferred.
+## Install or update
+
+Quit Keyframe from the menu bar first. From the configured checkout run
+
+```sh
+./mac/doctor
+./mac/install
+open "$HOME/Applications/Keyframe.app"
+```
+
+For later launches, press ⇧⌘G in Finder, enter `~/Applications` and
+double-click Keyframe. Look for three staggered notes in the menu bar.
+You can also drag the installed app to the Dock for quick access.
+
+The installer builds a release bundle, verifies the staged copy’s ad hoc
+signature and replaces the installed Keyframe in one step. It leaves your
+collection in the checkout. Keep the checkout and installed dependencies
+in place. Rerun `./mac/install` after moving the checkout or changing
+FFmpeg or Node. Distribution remains deferred.
+
+For a build without installation, use `./mac/build release` or `./mac/build`
+for debug. Both write to the same hidden `mac/.build/Keyframe.app`. Use
+`open -R mac/.build/Keyframe.app` to reveal that build in Finder.
+
+## Use Keyframe
 
 Drop local audio on the icon or click to import. For Voice Memos, drag to
 Finder first. A promised file alone won’t work. Leave temporary files in
@@ -46,6 +64,8 @@ footer opens the selected take and the top menu opens the workbench home.
 
 Start with Keyframe closed, ports 18746 and 5173 free and no other Vite
 instance for this checkout. Run from the root with a fresh scratch store.
+To check the installed copy instead of the build output, use
+`swift mac/clean-launch.swift --installed`.
 The clean launch uses LaunchServices, a minimal PATH and a silent AAC.
 The conversion test uses two synthetic six-second AACs, the native
 pasteboard reader, queue and service controller, with no device playback.

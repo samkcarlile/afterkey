@@ -1,5 +1,9 @@
 # Experiment log
 
+## 2027-01-01 · Local Mac install
+
+In a disposable home, `./mac/install` installed and updated the release bundle and refused an unrelated directory named Keyframe.app. Installed in `~/Applications` and verified the signature with `codesign --verify --strict`. The installed copy passed `swift mac/clean-launch.swift --installed` with a minimal PATH, matching scratch collection, silent AAC import and clean shutdown. The checkout still supplies the backend and models.
+
 ## 2027-01-01 · Keyframe Phase 5
 
 [Build, everyday use and isolated checks](mac/Launch.md). Used disposable stores, generated AAC and offline audio rendering. No personal collection, login change or DAW session used.

@@ -10,8 +10,17 @@ This checkout is set up. For a fresh clone on macOS, have uv with Python 3.12, g
 
 ## Mac menu bar app
 
-Run `./mac/doctor` and `./mac/build release`. In Finder press ⇧⌘G, paste
-the printed path and open Keyframe.app. Drag a recording from Finder onto
+After setup, run these commands from the checkout root. Quit Keyframe before updating.
+
+```sh
+./mac/install
+open "$HOME/Applications/Keyframe.app"
+```
+
+The installer builds a release copy in `mac/.build/Keyframe.app` and installs it
+in `~/Applications`. Keep this checkout in place for the backend and models.
+
+Drag a recording from Finder onto
 the menu bar icon. For Voice Memos, drag to Finder first. Drag the finished
 MIDI into Logic Pro or Bitwig Studio. See [local launch and troubleshooting](mac/Launch.md).
 
