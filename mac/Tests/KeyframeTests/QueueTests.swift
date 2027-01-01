@@ -25,8 +25,12 @@ private actor TestService: RecordingService {
         return clip
     }
 
-    func progress(_ job: String) -> Job {
+    func progress(_ job: String) throws -> Job {
         calls.append("poll \(job)")
+        if calls.filter({ $0 == "poll \(job)" }).count == 1 {
+            if job == "interrupted" { throw URLError(.networkConnectionLost) }
+            if job == "expired" { throw JobUnavailable() }
+        }
         if job == "repair", failRender {
             failRender = false
             return Job(status: .error, stage: "error", message: "MIDI available", results: ["kasper": "result"])
@@ -35,7 +39,8 @@ private actor TestService: RecordingService {
             processing = false
             return Job(status: .running, stage: "processing", message: "Processing", results: [:])
         }
-        return Job(status: .done, stage: "done", message: "Ready", results: ["kasper": "result"])
+        return Job(status: .done, stage: "done", message: "Ready", results: ["kasper": "result"],
+                   cached: job == "new" ? nil : ["kasper": job == "good" || job == "slow"])
     }
 }
 
@@ -61,6 +66,9 @@ func batchSkipsDuplicateAndContinuesPastBadInput() async throws {
     #expect(queue.recents.first?.kasper?.noteCount == 0)
     #expect(queue.reusedID == "good")
     #expect(queue.unread)
+    queue.run(try #require(queue.recents.first))
+    #expect(queue.reusedID == nil)
+    try await waitUntil { !queue.busy }
     queue.opened()
     #expect(!queue.unread)
     queue.dismiss(try #require(queue.items.first))
@@ -110,7 +118,7 @@ func recentRunsWithoutUploadAcrossDismissal() async throws {
     try await waitUntil { !queue.busy }
     #expect(await service.calls == ["submit slow", "poll slow", "poll slow"])
     #expect(queue.unread)
-    #expect(queue.reusedID == nil)
+    #expect(queue.reusedID == "slow")
 }
 
 @MainActor @Test
@@ -127,4 +135,30 @@ func stopWaitingPreservesSubmittedJobMarker() async throws {
     #expect(!queue.busy)
     #expect(try await pending.load() == ["slow"])
     #expect(queue.items.last?.clipID == nil)
+}
+
+@MainActor @Test
+func fastCompletionWithoutEvidenceDoesNotClaimReuse() async throws {
+    let queue = JobQueue(service: TestService())
+    queue.enqueue([URL(filePath: "/new")])
+    await queue.finish()
+    #expect(queue.items.isEmpty)
+    #expect(queue.reusedID == nil)
+}
+
+@MainActor @Test
+func interruptedPollingResumesTheSameTicketAndHandlesExpiredServiceJobs() async throws {
+    let service = TestService()
+    let queue = JobQueue(service: service)
+    queue.enqueue([URL(filePath: "/interrupted")])
+    try await waitUntil { !queue.busy }
+    let failed = try #require(queue.items.first)
+    queue.retry(failed)
+    try await waitUntil { !queue.busy }
+    #expect(queue.items.isEmpty)
+    #expect(await service.calls == ["upload interrupted", "submit interrupted", "poll interrupted", "poll interrupted"])
+    queue.enqueue([URL(filePath: "/expired")])
+    await queue.finish()
+    #expect(queue.items.isEmpty)
+    #expect(await service.calls.suffix(5) == ["upload expired", "submit expired", "poll expired", "submit expired", "poll expired"])
 }

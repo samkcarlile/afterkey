@@ -96,3 +96,19 @@ func offlineSeekPauseResumeAndStop() async throws {
     #expect(throws: (any Error).self) { try player.play() }
     #expect(throws: (any Error).self) { try player.render(frames: 256) }
 }
+
+@MainActor @Test
+func outputChangePausesWithoutLosingPosition() async throws {
+    let player = try await offlinePair()
+    defer { player.stop() }
+    try player.play()
+    _ = try samples(player, count: 4096)
+    let position = player.position
+    player.configurationChanged()
+    for _ in 0..<100 where player.isPlaying { await Task.yield() }
+    #expect(!player.isPlaying)
+    #expect(player.position == position)
+    try player.play()
+    _ = try samples(player, count: 1024)
+    #expect(player.position > position)
+}

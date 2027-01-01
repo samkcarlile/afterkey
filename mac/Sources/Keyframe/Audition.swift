@@ -19,20 +19,16 @@ extension Client {
     // URLSession streams WAVs to temporary files. Open them before unlinking so
     // playback can read ahead without keeping a second collection on disk.
     func audition(_ take: Take, offline: Bool) async throws -> ([RollNote], Playback) {
-        struct Clip: Decodable {
-            struct Result: Decodable {
-                let id: String
-                let model: String
-                let notes: [RollNote]
-            }
+        struct Result: Decodable {
             let id: String
-            let results: [Result]
+            let clip: String
+            let model: String
+            let notes: [RollNote]
         }
         try await verify()
         let path = "clips/\(take.clip)"
-        let clip: Clip = try await request(path)
-        guard clip.id == take.clip,
-              let result = clip.results.first(where: { $0.id == take.result && $0.model == "kasper" })
+        let result: Result = try await request("\(path)/results/\(take.result)")
+        guard result.clip == take.clip, result.id == take.result, result.model == "kasper"
         else { throw ServiceError(message: "Recording changed. Refresh Recent.") }
 
         func download(_ source: String) async throws -> URL {

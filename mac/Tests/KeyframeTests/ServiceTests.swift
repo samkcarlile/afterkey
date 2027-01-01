@@ -103,7 +103,12 @@ func ownedAndAttachedServices() async throws {
     try server.run()
     defer { if server.isRunning { server.terminate() } }
     let reader = requests.fileHandleForReading
-    let value = String(decoding: reader.availableData, as: UTF8.self)
+    // A pipe may deliver the digits and trailing newline in separate reads.
+    var line = Data()
+    while let byte = try reader.read(upToCount: 1), !byte.isEmpty, byte.first != 10 {
+        line.append(byte)
+    }
+    let value = String(decoding: line, as: UTF8.self)
     let port = try #require(Int(value.trimmingCharacters(in: .whitespacesAndNewlines)))
     let store = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: store, withIntermediateDirectories: false)

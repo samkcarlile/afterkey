@@ -23,6 +23,11 @@ struct Job: Decodable, Sendable {
     let stage: String
     let message: String
     let results: [String: String]
+    private(set) var cached: [String: Bool]? = nil
+}
+
+struct JobUnavailable: LocalizedError {
+    var errorDescription: String? { "Job unavailable. Retry transcription." }
 }
 
 protocol RecordingService: Sendable {
@@ -87,6 +92,12 @@ actor Client: RecordingService {
             (data, response) = try await session.data(for: request)
         }
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            if (response as? HTTPURLResponse)?.statusCode == 404 {
+                if path.hasPrefix("jobs/") { throw JobUnavailable() }
+                if path.contains("/results/") {
+                    throw ServiceError(message: "Version unavailable. Refresh Recent or restart the local API after upgrading.")
+                }
+            }
             let detail = try? JSONDecoder().decode([String: String].self, from: data)["detail"]
             throw ServiceError(message: detail ?? "Local API request failed.")
         }
@@ -151,6 +162,7 @@ actor Client: RecordingService {
         defer { try? input.close() }
         try output.write(contentsOf: Data(header.utf8))
         while let block = try input.read(upToCount: 1024 * 1024) {
+            try Task.checkCancellation()
             try output.write(contentsOf: block)
         }
         try output.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))

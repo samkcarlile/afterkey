@@ -45,7 +45,8 @@ actor ServiceController {
     private let apiPort: Int
     private let webPort: Int
     private let session: URLSession
-    private var children: [Kind: Process] = [:]
+    // Attached listeners have no entry here and never receive a shutdown signal.
+    private var owned: [Kind: Process] = [:]
     private var closing = false
 
     init(checkout: URL, store: URL, apiPort: Int = 18746, webPort: Int = 5173) {
@@ -96,11 +97,11 @@ actor ServiceController {
                 guard !closing else { throw CancellationError() }
                 if let starting {
                     if !starting.isRunning { break }
-                } else if let child = children[kind], child.isRunning {
+                } else if let child = owned[kind], child.isRunning {
                     starting = child
                 } else {
                     starting = try launch(kind, port: port)
-                    children[kind] = starting
+                    owned[kind] = starting
                 }
                 try await Task.sleep(for: .milliseconds(150))
             } catch {
@@ -154,14 +155,14 @@ actor ServiceController {
 
     func shutdown() async {
         closing = true
-        for child in children.values where child.isRunning {
+        for child in owned.values where child.isRunning {
             try? (child.standardInput as? Pipe)?.fileHandleForWriting.close()
         }
         // Let an owned API serving browser work finish on its own.
         let deadline = ContinuousClock.now + .seconds(2)
-        while children.values.contains(where: { $0.isRunning }), ContinuousClock.now < deadline {
+        while owned.values.contains(where: { $0.isRunning }), ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        children.removeAll()
+        owned.removeAll()
     }
 }

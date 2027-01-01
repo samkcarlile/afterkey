@@ -153,3 +153,7 @@ Interrupted a mixed synthetic copy and resumed it. Verified byte preservation, d
 ### Keyframe phase 9 · Separate storage, workers, publication and experiment reporting
 
 The public lab.core facade and HTTP jobs use one pipeline. Synthetic CLI and queue requests shared one inference, invalid output released reservations, and cached reruns preserved files and timestamps. Independent review reproduced distinct versions collapsing in a batch with identical PCM. A per-recording lookup fixed both batch orders. Smoke passed and the expanded Python suite passed 29 tests. An isolated default bench matched every curated baselines/v1 metric for both adapters on all four conditions.
+
+### Keyframe phase 10 · Track submitted work and audition only the selected transcription
+
+The two-AAC release fixture ran real Kasper, recovered interrupted work and preserved MIDI across restart. Isolated service, library, drag pasteboard and offline audition checks passed. Fixed a flaky foreign-listener test by consuming the complete port line. Simulated an output change. Physical device swaps and Finder, Logic and Bitwig drags remain manual. Smoke passed with 33 Python tests. Warm recents avoided reading unrelated notes in 100 versions. Metadata is still statted per version with up to 4096 summaries cached. Review led to a missing-version restart hint and clearing stale reuse badges.

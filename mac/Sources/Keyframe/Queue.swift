@@ -5,15 +5,29 @@ import Observation
 final class QueueItem: Identifiable {
     let id = UUID()
     let name: String
+    fileprivate enum Work {
+        case file(URL)
+        case imported(String)
+        case submitted(clip: String, ticket: String)
+    }
+
+    // Only for deduplicating drops within this session. Never persisted.
     fileprivate let url: URL?
-    fileprivate(set) var clipID: String?
+    fileprivate var work: Work
     fileprivate(set) var stage = "Queued"
     fileprivate(set) var failure: String?
 
-    fileprivate init(name: String, url: URL? = nil, clipID: String? = nil) {
+    var clipID: String? {
+        switch work {
+        case .file: nil
+        case .imported(let clip), .submitted(let clip, _): clip
+        }
+    }
+
+    fileprivate init(name: String, work: Work) {
         self.name = name
-        self.url = url
-        self.clipID = clipID
+        self.work = work
+        if case .file(let source) = work { url = source } else { url = nil }
     }
 }
 
@@ -43,31 +57,37 @@ final class JobQueue {
     }
 
     func start() {
+        guard drain == nil, !finishing else { return }
         busy = true
         drain = Task {
             await reload()
             do {
                 for clip in try await pending?.load() ?? [] {
-                    let row = recents.first { $0.id == clip }
-                    if let result = row?.kasper, result.audioAvailable, !result.isHistorical {
-                        do {
-                            try await pending?.finish(clip)
-                        } catch {
-                            let item = QueueItem(name: row?.name ?? "Interrupted recording", clipID: clip)
-                            item.failure = error.localizedDescription
-                            items.append(item)
-                        }
-                    } else if !items.contains(where: { $0.clipID == clip }) {
-                        // The API reconciles older clips outside the recent ten and
-                        // coalesces work with any surviving job before inference.
-                        items.insert(QueueItem(name: row?.name ?? "Interrupted recording", clipID: clip), at: 0)
-                    }
+                    if Task.isCancelled { break }
+                    await recover(clip)
                 }
             } catch {
                 self.error = "Could not restore interrupted recordings. Check the collection permissions."
             }
             busy = false
             if !Task.isCancelled { schedule() }
+        }
+    }
+
+    private func recover(_ clip: String) async {
+        let row = recents.first { $0.id == clip }
+        if let result = row?.kasper, result.audioAvailable, !result.isHistorical {
+            do {
+                try await pending?.finish(clip)
+            } catch {
+                let item = QueueItem(name: row?.name ?? "Interrupted recording", work: .imported(clip))
+                item.failure = error.localizedDescription
+                items.append(item)
+            }
+        } else if !items.contains(where: { $0.clipID == clip }) {
+            // The API reconciles older clips outside the recent ten and
+            // coalesces work with any surviving job before inference.
+            items.insert(QueueItem(name: row?.name ?? "Interrupted recording", work: .imported(clip)), at: 0)
         }
     }
 
@@ -123,15 +143,16 @@ final class JobQueue {
         for url in urls where !items.contains(where: { $0.url == url && $0.failure == nil }) {
             // Dropping a corrected file replaces its stale failure.
             items.removeAll { $0.url == url && $0.failure != nil }
-            items.append(QueueItem(name: url.lastPathComponent, url: url))
+            items.append(QueueItem(name: url.lastPathComponent, work: .file(url)))
         }
         schedule()
     }
 
     func run(_ recent: Recent) {
         guard !finishing, !items.contains(where: { $0.clipID == recent.id && $0.failure == nil }) else { return }
+        if reusedID == recent.id { reusedID = nil }
         items.removeAll { $0.clipID == recent.id && $0.failure != nil }
-        items.append(QueueItem(name: recent.name, clipID: recent.id))
+        items.append(QueueItem(name: recent.name, work: .imported(recent.id)))
         schedule()
     }
 
@@ -181,32 +202,46 @@ final class JobQueue {
     }
 
     private func process(_ item: QueueItem) async throws {
-        if item.clipID == nil, let url = item.url {
+        if case .file(let url) = item.work {
             item.stage = "Importing"
-            item.clipID = try await service.upload(url)
+            item.work = .imported(try await service.upload(url))
         }
         guard let clip = item.clipID else { throw ServiceError(message: "Import failed.") }
+        if reusedID == clip { reusedID = nil }
         items.removeAll { $0.clipID == clip && $0.failure != nil }
         item.stage = "Queued"
+        // Persist clip identity only. Tickets are local to a running API.
+        // On relaunch, resubmitting by clip rejoins any surviving task.
         try await pending?.begin(clip)
-        try Task.checkCancellation()
-        let ticket = try await service.submit(clip)
-        var firstPoll = true
+        var replacedExpiredTicket = false
         while true {
             try Task.checkCancellation()
-            let job = try await service.progress(ticket)
+            guard case .submitted(_, let ticket) = item.work else {
+                item.work = .submitted(clip: clip, ticket: try await service.submit(clip))
+                continue
+            }
+            let job: Job
+            do {
+                job = try await service.progress(ticket)
+            } catch is JobUnavailable {
+                item.work = .imported(clip)
+                guard !replacedExpiredTicket else { throw JobUnavailable() }
+                replacedExpiredTicket = true
+                continue
+            }
             switch job.status {
             case .running:
-                firstPoll = false
                 item.stage = job.stage.capitalized
                 try await Task.sleep(for: .milliseconds(400))
             case .done:
                 guard job.results["kasper"] != nil else {
+                    item.work = .imported(clip)
                     throw ServiceError(message: "Missing Kasper result.")
                 }
-                reusedID = firstPoll ? clip : nil
+                reusedID = job.cached?["kasper"] == true ? clip : nil
                 return
             case .error:
+                item.work = .imported(clip)
                 try await pending?.finish(clip)
                 throw ServiceError(message: job.message)
             }

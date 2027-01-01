@@ -38,8 +38,8 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private lazy var controller = ServiceController(checkout: checkout, store: store)
     private lazy var client = Client(store: store, port: 18746, controller: controller)
-    private var terminating = false
-    private var drained = false
+    private enum Lifecycle { case running, finishing, stopped }
+    private var lifecycle = Lifecycle.running
     private var opening = false
     private lazy var audition = Audition(client: client)
     private lazy var queue = JobQueue(service: client, pending: Pending(store: store))
@@ -90,7 +90,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.performClose(nil)
         Task {
             let report = await Diagnostics.report(checkout: checkout, store: store)
-            guard !terminating else { return }
+            guard lifecycle == .running else { return }
             let alert = NSAlert()
             alert.messageText = "Keyframe diagnostics"
             let connection: String
@@ -100,7 +100,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             } catch {
                 connection = error.localizedDescription
             }
-            guard !terminating else { return }
+            guard lifecycle == .running else { return }
             alert.informativeText = connection + "\n\n" + report
             NSApp.activate()
             alert.runModal()
@@ -115,12 +115,12 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             defer { opening = false }
             do {
                 let url = try await controller.workbench(clip: row?.id, kasper: row?.kasper?.id)
-                guard !terminating else { return }
+                guard lifecycle == .running else { return }
                 guard NSWorkspace.shared.open(url) else {
                     throw ServiceError(message: "Check your default browser.")
                 }
             } catch {
-                guard !terminating else { return }
+                guard lifecycle == .running else { return }
                 let alert = NSAlert()
                 alert.messageText = "Couldn’t open Workbench"
                 alert.informativeText = error.localizedDescription
@@ -131,11 +131,11 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if drained { return .terminateNow }
-        guard !terminating else { return .terminateCancel }
+        if lifecycle == .stopped { return .terminateNow }
+        guard lifecycle == .running else { return .terminateCancel }
         popover.performClose(nil)
         audition.hide()
-        if queue.items.contains(where: { $0.failure == nil }) {
+        if queue.busy {
             let alert = NSAlert()
             alert.messageText = "Finish processing before quitting?"
             alert.informativeText = "Keyframe will quit after the queue finishes. New drops will be disabled. Click the menu bar icon to stop waiting."
@@ -145,12 +145,12 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
         }
         // Keep the main run loop available to the queue until the last poll.
-        terminating = true
+        lifecycle = .finishing
         status.stopAcceptingDrops()
         Task {
             await queue.finish()
             await controller.shutdown()
-            drained = true
+            lifecycle = .stopped
             sender.terminate(nil)
         }
         return .terminateCancel
@@ -165,7 +165,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func toggle() {
-        if terminating {
+        if lifecycle != .running {
             guard queue.finishing, queue.busy else { return }
             let alert = NSAlert()
             alert.messageText = "Stop waiting and quit?"

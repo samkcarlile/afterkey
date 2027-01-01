@@ -14,6 +14,7 @@ from .workers import inference_key
 class Task:
     stage: str = "queued"
     result: str | None = None
+    cached: bool = False
 
     @property
     def running(self):
@@ -26,6 +27,7 @@ def snapshot(tasks):
             "status": stage if stage in ("done", "error") else "running",
             "stage": stage,
             "message": message,
+            "cached": {m: t.cached for m, t in tasks.items() if t.result},
             "results": {m: t.result for m, t in tasks.items() if t.result},
         }
 
@@ -68,7 +70,7 @@ class JobQueue:
                 if ident in self.pending.get(key, {}):
                     tasks[model] = self.pending[key][ident]
                 elif cached := ready_result(clip, current_key(clip, key)):
-                    tasks[model] = Task("done", cached["id"])
+                    tasks[model] = Task("done", cached["id"], cached=True)
                 else:
                     task = tasks[model] = Task()
                     self.pending.setdefault(key, {})[ident] = task
@@ -94,11 +96,11 @@ class JobQueue:
                 return  # A shared prediction already failed.
         try:
             [result] = run([clip], model, config, progress=progress)
-            stage, result_id = "done", result["id"]
+            stage, result_id, reused = "done", result["id"], result["cached"]
         except RenderError as exc:
-            stage, result_id = "error", exc.result_id
+            stage, result_id, reused = "error", exc.result_id, exc.cached
         except Exception:  # noqa: BLE001 - fail the job and release reservations
-            stage, result_id = "error", None
+            stage, result_id, reused = "error", None, False
 
         with self.lock:
             # Distinct clips sharing a WAV need their own publication. The next
@@ -111,7 +113,7 @@ class JobQueue:
                 group.clear()
             if not group:
                 del self.pending[key]
-            task.stage, task.result = stage, result_id
+            task.stage, task.result, task.cached = stage, result_id, reused
             for request, job in list(self.active.items()):
                 if not any(t.running for t in self.jobs[job].values()):
                     del self.active[request]

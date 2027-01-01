@@ -65,7 +65,10 @@ footer opens the selected take and the top menu opens the workbench home.
   or incomplete jobs use the API’s existing cache and job coordination.
   Drop files again if the import never reached a marker. Explicit worker
   errors offer Retry. A lost server during polling can require Retry too.
-  “Already transcribed” still means completion on the first poll.
+  Retry resumes polling the submitted job. If the service has restarted,
+  the queue submits the imported clip again without re-uploading it.
+  “Already transcribed” requires explicit confirmation of Kasper reuse
+  from the API.
 
 ## Isolated release checks
 

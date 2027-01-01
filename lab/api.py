@@ -102,12 +102,11 @@ def recents():
         summary = {
             r["model"]: {
                 "id": r["id"],
-                "note_count": len(r["notes"]),
+                "note_count": r["note_count"],
                 "audio_available": r["audio_available"],
                 "current_default": r["current_default"],
             }
-            for r in results.history(clip)
-            if r["preferred"]
+            for r in results.history(clip, summaries=True)
         }
         summaries.append(
             {
@@ -211,6 +210,16 @@ def progress(key: str):
     if state is None:
         raise HTTPException(404, "Job unavailable")
     return state
+
+
+@app.get("/api/clips/{ident}/results/{key}")
+def selected_result(ident: str, key: str):
+    root = directory(ident)
+    checked(root / "results", key, "result.json")
+    result = results.published(read_clip(root), key)
+    if not result:
+        raise HTTPException(404, "Result unavailable")
+    return {field: result[field] for field in ("id", "clip", "model", "notes")}
 
 
 @app.get("/api/clips/{ident}/audio/{key}")

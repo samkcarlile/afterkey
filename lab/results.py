@@ -4,6 +4,7 @@ import json
 import math
 import tempfile
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import soundfile as sf
@@ -139,7 +140,34 @@ def default_keys(clip):
     return keys
 
 
-def history(clip):
+def _stamp(path):
+    info = path.stat()
+    return info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+@lru_cache(maxsize=4096)
+def _summary(path, manifest_stamp, midi_stamp):
+    # Retain only small metadata. Replacements, edits and deletions invalidate
+    # the entry, and listening availability is checked separately on each read.
+    key = path.parent.name
+    clip = {"id": path.parents[2].name}
+    result = midi_result(clip, key)
+    if result:
+        return {
+            k: result[k]
+            for k in (
+                "model",
+                "id",
+                "requested",
+                "renderer",
+                "created_ns",
+                "cached_render",
+            )
+            if k in result
+        } | {"note_count": len(result["notes"])}
+
+
+def history(clip, *, summaries=False):
     """Newest first. Creation order is independent of cache hits and repairs."""
     folder = store.DATA / "clips" / clip["id"] / "results"
     keys = default_keys(clip)
@@ -149,16 +177,24 @@ def history(clip):
         if not key.isalnum():
             continue
         try:
-            modified = path.stat().st_mtime_ns
+            stamp = _stamp(path)
+            if summaries:
+                try:
+                    midi_stamp = _stamp(path.with_name("notes.mid"))
+                except FileNotFoundError:
+                    midi_result(clip, key)
+                    midi_stamp = _stamp(path.with_name("notes.mid"))
+                result = _summary(path, stamp, midi_stamp)
+            else:
+                result = midi_result(clip, key)
         except OSError:
             continue
-        if result := midi_result(clip, key):
+        if result:
             versions.append(
                 result
                 | {
-                    "created_ns": result.get("created_ns", modified),
+                    "created_ns": result.get("created_ns", stamp[2]),
                     "current_default": keys.get(result["model"]) == key,
-                    "audio_available": rendered(clip, key, result),
                     "preferred": False,
                 }
             )
@@ -169,6 +205,10 @@ def history(clip):
             key=lambda r: (r["current_default"], not r.get("requested")),
         )
         preferred["preferred"] = True
+    if summaries:
+        versions = [r for r in versions if r["preferred"]]
+    for version in versions:
+        version["audio_available"] = rendered(clip, version["id"], version)
     return versions
 
 
@@ -225,4 +265,5 @@ def publish(clip, result, refresh):
     if failure is not None:
         error = RenderError("Audio rendering failed. MIDI is available.")
         error.result_id = key
+        error.cached = result["cached"]
         raise error from failure

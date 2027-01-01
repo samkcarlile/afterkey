@@ -54,7 +54,7 @@ final class Playback: NSObject {
     }
 
     // Configuration notifications can arrive on an internal audio queue.
-    @objc private nonisolated func configurationChanged() {
+    @objc nonisolated func configurationChanged() {
         Task { @MainActor [weak self] in self?.pause() }
     }
 

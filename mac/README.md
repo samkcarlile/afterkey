@@ -42,8 +42,8 @@ echo "$D/Batch"
 2. Click the drop area. In the open panel use ⇧⌘G with the printed Batch
    directory. Select all three files and Import. Reopen to inspect progress.
    Check Retry on 02 and both valid completions. Reimport 03 alone and
-   check the first row and count. The reuse badge uses done on the first
-   poll as a proxy because API v1 has no explicit cache flag.
+   check the first row and count. The reuse badge requires explicit
+   Kasper cache confirmation from the API.
 3. Inspect the local requests and results, then quit via the ellipsis menu
    when idle and stop only the test API.
 
