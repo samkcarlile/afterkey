@@ -6,28 +6,28 @@
 
 Paste the following into a new Codex session in this checkout. Reuse it once per phase.
 
-> Coordinate exactly one phase of the Keyframe macOS app. Read AGENTS.md, docs/menu-bar-design.md and docs/menu-bar-coordinator.md. Resume the first unfinished phase in the ledger using the latest handoff. Inspect the live checkout before editing. Spawn subagents for the independent assignments listed for that phase, give each explicit file ownership and keep integration and acceptance testing yourself. Implement the phase, run its checks and review the resulting changes. Preserve existing recordings and work. Update the ledger and handoff in docs/menu-bar-coordinator.md with evidence, blockers and the next starting point. Give me a short outcome and a paste-ready prompt for the next session. Do not implement later phases or commit without instruction.
+> Coordinate exactly one phase of the Keyframe macOS app. Read AGENTS.md, docs/menu-bar-design.md and docs/menu-bar-coordinator.md. Resume the first unfinished phase in the ledger using the latest handoff. Inspect the live checkout before editing. Spawn subagents for the independent assignments listed for that phase, give each explicit file ownership and keep integration and acceptance testing yourself. Implement the phase, run its checks and review the resulting changes. Preserve existing recordings and work. Update the ledger and handoff in docs/menu-bar-coordinator.md with evidence, blockers and the next starting point. Give me a short outcome and a paste-ready prompt for the next session. Do not implement later phases. Follow the commit instruction below.
 
 ## Ledger
 
 | Phase | State | Exit evidence |
 |---|---|---|
-| 1. Shared backend | **Next** | Pending |
-| 2. Native drop and queue | Waiting | Pending |
-| 3. MIDI delivery | Waiting | Pending |
+| 1. Shared backend | **Done** | [Integration tests](../tests/test_shared.py) and [verified API examples](../web/API.md#example-responses) |
+| 2. Native drop and queue | **Done** | [Finder, picker and API evidence](../EXPERIMENTS.md#2027-01-01--keyframe-phase-2) · Direct Voice Memos deferred |
+| 3. MIDI delivery | **Done** | [Byte checks, Finder drag and Save As](../EXPERIMENTS.md#2027-01-01--keyframe-phase-3) · [Logic and Bitwig passed](../EXPERIMENTS.md#phase-5-physical-recheck) |
 | 4. Audition | **Done** | [Offline alignment, lifecycle and native inspection](../EXPERIMENTS.md#2027-01-01--keyframe-phase-4) |
 | 5. Everyday launch and release check | **Done** | [Fresh login passed. Direct Voice Memos deferred](../EXPERIMENTS.md#phase-5-physical-recheck) |
 
 **Latest handoff · 2027-01-01 · Phase 5 complete.** [Operator results](../EXPERIMENTS.md#phase-5-physical-recheck) · [local launch and reproduction](../mac/Launch.md). Distribution remains deferred.
 
-- Preserved uncommitted Phases 1–3 and the applied Phase 4 edits. The new [Phase 5 patch](keyframe-phase5.patch) records changes to the previously untracked build script, README, App, Client, Panel, Queue and StatusItem. Both patches are already applied here. Neither phase commit by itself contains the earlier package or backend.
+- The shared backend (`5fd1012`) and integrated Mac app (`f38b3a1`) are now tracked. The [Phase 4](keyframe-phase4.patch) and [Phase 5](keyframe-phase5.patch) patches are historical records. Their changes are in the source. Do not reapply them.
 - Added ServiceController, Pending, Diagnostics, mac/service.py, mac/workbench.mjs, mac/doctor, mac/clean-launch.swift and native tests. No API, worker or web source changes in this phase.
 - Passed `./mac/doctor`, `./mac/build release`, strict codesign verification, `swift mac/clean-launch.swift`, `swift test --package-path mac`, the combined delivery and service fixtures, separate offline releaseConversion and isolated `./smoke`. Test services and browser session stopped.
-- Updated EXPERIMENTS.md and this ledger only. Operator confirmed Logic and Bitwig separately, drag during audition, VoiceOver and device changes. Direct Voice Memos failed and is deferred. Use Finder first. Verified the signature with `codesign --verify --strict mac/.build/Keyframe.app` and revealed the app in Finder. The operator confirmed Finder launch after a fresh login.
+- The operator confirmed Logic and Bitwig separately, drag during audition, VoiceOver and device changes. Direct Voice Memos failed and is deferred. Use Finder first. Verified the signature with `codesign --verify --strict mac/.build/Keyframe.app` and revealed the app in Finder. The operator confirmed Finder launch after a fresh login.
 
 **Follow-up**
 
-No Phase 5 checks remain open. If direct Voice Memos import is revisited, reproduce the failed drop with a disposable synthetic memo in an isolated store. Preserve earlier edits and both applied patches.
+No Phase 5 checks remain open. If direct Voice Memos import is revisited, reproduce the failed drop with a disposable synthetic memo in an isolated store.
 
 ## Phase assignments and exit checks
 
@@ -52,6 +52,8 @@ Exit when seeking and switching preserve alignment, the roll follows playback, c
 Exit when local startup works without a terminal, attaching to an existing backend leaves it intact, a foreign listener receives no files, offline conversion works and workbench links open the right clip. Test crash recovery, quit during work, port conflicts and a missing dependency. Recheck DAW targets, the full existing smoke suite and native tests. Record limitations explicitly. Distribution remains deferred.
 
 ## Close each session
+
+- Starting with Phase 4, commit each completed phase separately. Leave pre-existing changes untouched.
 
 - Review subagent changes and run the integrated path yourself.
 - Run `./smoke` plus phase-specific checks. Use `./smoke --models` for worker changes. Keep test stores isolated from the personal .lab collection. Use silent synthetic fixtures and close only test processes you started.

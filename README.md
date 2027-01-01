@@ -2,11 +2,20 @@
 
 Compare piano recordings with a two-member JAX / Rust model and Transkun V2 on Apple Silicon. Audio, intermediate predictions and listening renders stay on this machine. [Experiment log](EXPERIMENTS.md) · [Agent workflows](AGENTS.md) · [Kasper](adapters/kasper/README.md) · [Transkun](adapters/transkun/README.md) · [Frontend](web/AGENTS.md)
 
-Planned native utility · [Menu bar design](docs/menu-bar-design.md) · [Coordinator handoff](docs/menu-bar-coordinator.md)
+[Mac menu bar app](mac/Launch.md) · [Menu bar design](docs/menu-bar-design.md) · [Coordinator handoff](docs/menu-bar-coordinator.md)
 
-## Start
+## Setup
 
 This checkout is set up. For a fresh clone on macOS, have uv with Python 3.12, git, curl, FFmpeg with ffprobe, Rust / Cargo, Xcode Command Line Tools, Bun and Node 24 available. Run `./setup` once online to install isolated environments, build the native decoder and fetch pinned weights and single-note samples. No model server or cloud keys are needed.
+
+## Mac menu bar app
+
+Run `./mac/doctor` and `./mac/build release`. In Finder press ⇧⌘G, paste
+the printed path and open Keyframe.app. Drag a recording from Finder onto
+the menu bar icon. For Voice Memos, drag to Finder first. Drag the finished
+MIDI into Logic Pro or Bitwig Studio. See [local launch and troubleshooting](mac/Launch.md).
+
+## Browser workbench
 
 ```sh
 ./dev

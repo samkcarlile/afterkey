@@ -88,12 +88,4 @@ For a physical check launch with
 the test API exits. Use disposable arrangements and no playback. Drag the
 41-note grip separately into Logic and Bitwig and verify the imported
 region. Check direct Voice Memos only with a known synthetic memo. See
-[release evidence](../EXPERIMENTS.md#2027-01-01--keyframe-phase-5).
-
-## Git history
-
-The earlier uncommitted package and server are needed. This checkout already
-includes both integration patches. On a separate copy with the original Phase
-3 files, apply [Phase 4](../docs/keyframe-phase4.patch) first and
-[Phase 5](../docs/keyframe-phase5.patch) second, using `git apply --check`
-before each. The patches contain only edits to previously untracked files.
+[physical results](../EXPERIMENTS.md#phase-5-physical-recheck).

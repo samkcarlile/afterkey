@@ -12,6 +12,10 @@
 - **Workbench.** Opened the controller’s link in a named isolated browser. The 41-note take was selected among two same-name recordings. Ran Transkun noext there and saw 32 notes and the enabled MIDI control. Closed the test session. The default browser handoff itself was not automated.
 - **Regression.** Normal Swift tests passed. With delivery and service fixtures, 23 tests passed including silent audition, switching, pause, dismissal, drag pasteboard and export. The opt-in releaseConversion test passed separately. Isolated smoke passed with 12 Python passes, one opt-in skip, the existing Starlette warning, seven Bun passes, Ruff, Biome, typecheck and build.
 
+### Tracked source check
+
+Exported `f38b3a1` with `git archive` into a temporary directory. Reused installed dependencies and sample banks with disposable stores. The archive included the backend and native integration without applying patches. `./smoke` passed (12 Python tests, one skip, one warning, seven Bun tests, lint, typecheck and web build). `swift test --package-path mac` reported 23 passes with the default environment. `./mac/build release` and strict signature verification passed. This check did not reinstall dependencies or rerun model inference.
+
 ### Phase 5 physical recheck
 
 The operator reported the following results after the isolated 41-note Study run. Automated pointer drags showed a Study URL on the drag pasteboard but did not establish delivery even to the empty Finder control. The DAW results below come from manual testing. Imported note counts were not reported separately.
@@ -41,6 +45,40 @@ The operator reported the following results after the isolated 41-note Study run
 - **Integrated path.** The fixture test used the verified API, exact recent result IDs, canceled load, shortcuts, pause used by drag, selection replacement, collapse and reopen. The playhead advanced by 4,096 frames after an offline pull. The paused graph returned 512 zeros. Only the expanded take retains notes and file handles. WAV downloads stream to temporary files unlinked after opening. Clip detail JSON still includes other results during decode.
 - **Native inspection.** A temporary accessory build opened the popover and posted local key events. Only scratch WAVs were replaced with equal-length zeros for device output, then restored before the final fixture run. Inspected synthetic hosting-view captures with forced Aqua and Dark Aqua and a system window background. Down selected the 41-note take, Right sought one second, Space played, and 2 switched to MIDI. The clock moved from 1.552 to 2.245 s and the cursor advanced. Up stopped the old player and selected the 20-note take paused on Original. Escape while playing released the graph. After the close animation, reopening restored 0.363855 s paused. The termination callback stopped a playing graph. Held references reported inactive after row change, close and quit.
 - **Memory.** Sampled process resident size via mach_task_basic_info, 53,408 KiB before expansion and 77,920 / 78,064 / 77,888 KiB after 10 / 20 / 30 alternating loads following captures. No sustained growth in this short run. Long takes, physical device changes, live VoiceOver and physical drag during playback remain unverified.
+
+## 2027-01-01 · Keyframe Phase 3
+
+[Reproduction](mac/README.md#phase-3-midi-delivery). Fresh temporary store and verified loopback API. Two synthetic six-second fluid-room AAC excerpts uploaded as Study.m4a. Compared each full job result with notes.mid, the API and the named copy. No playback. The test build opened the popover automatically and started Save As in a scratch folder because the closed status item was inaccessible to automation. Initial panel and drag checks used regular app mode. Rechecked Down and ⌘R in accessory mode. The checkout retains normal launch behavior.
+
+| Start | Notes | Result prefix | Named export | Bytes | SHA-256 prefix |
+|---|---:|---|---|---:|---|
+| 49 s | 41 | f55255a45280 | Study - 8526e3b0.mid | 343 | 528267647a8b |
+| 24 s | 20 | eba6e1d1fabe | Study - 1622e4e3.mid | 201 | 702f644a3c85 |
+
+- ⌘S on the second row saved the 41-note bytes. Repeating showed Replace. Canceled both prompts and verified the existing bytes. Both named files retained their inodes across dismissal and relaunch.
+- Moved the 41-note export and 20-note canonical MIDI aside in scratch. Reopening regenerated the first and withheld the second handle. Transcribe restored the second. Both matched the originals.
+- **Finder passed.** Row menu revealed the selected 20-note file. Down then ⌘R revealed the 41-note file. User performed the physical 20-note drag into the disposable destination. Verified identical bytes and three distinct inodes for destination, export and canonical file.
+- **Logic Pro unverified.** No safe automated cross-window drag into a disposable arrangement. Recheck in Phase 5.
+- **Bitwig Studio unverified.** Same cross-window limitation. Recheck independently in Phase 5. Neither DAW was launched.
+- Native tests include a unique pasteboard round trip with the live API fixture, external copy mask, cancellation, concurrent writers, edited and unsafe names, missing files and protection of canonical paths. The pasteboard test alone cannot verify a DAW import.
+
+## 2027-01-01 · Keyframe Phase 2
+
+[Build and reproduction commands](mac/README.md). Fresh temporary store, loopback API, matched health and collection marker. All inputs were generated from fluid-room.m4a. No listening or personal recordings. The first Finder drag onto the closed prototype printed `DROP ["Attack.m4a"] active false` and exited before popover work began.
+
+The native picker check used a temporary copy that opened the popover at launch and after panel acceptance and set the starting folder to Batch. The shipped build leaves the popover closed on import. The real NSOpenPanel, queue, API and Kasper worker were used throughout. The initial popover showed Existing.m4a (six seconds, Transcribe) from a separate multipart upload. The accessibility tree showed 02 failing with “Unable to decode audio”, 03 Processing and 01 Queued · next. Retry repeated HTTP 422 for 02 without affecting completed rows. Reimporting 03 produced one “Already transcribed” row at the top, with three total recents including Existing. Both 03 jobs returned the same result ID. Clip detail matched both valid picker counts and IDs.
+
+| Six-second AAC | Start in fixture | Kasper notes | Result ID prefix |
+|---|---:|---:|---|
+| 03.m4a | 40 s | 30 | `f4b5428dcbb6` |
+| 01.m4a | 24 s | 20 | `eba6e1d1fabe` |
+| Attack.m4a | 49 s | 41 | `f55255a45280` |
+
+The user repeated the closed Finder drop on the final signed bundle and confirmed Finder focus and the activity-to-completion dots. Attack completed with matching job and recent result IDs and audio available. No synthetic Voice Memos item was available. A native pasteboard test accepted a temporary .m4a URL, filtered a text URL and rejected promise-only metadata. This does not establish which representation Voice Memos supplies. Use Finder first.
+
+## 2027-01-01 · Keyframe Phase 1
+
+In separate temporary stores, `./smoke --models` scored 40 notes and onset F1 1.0 for each default worker on the six-second Salamander repeat excerpt. The opt-in API test (`KEYFRAME_MODELS=1 ./smoke`) synthesized the repeat section directly, uploaded it as a recording and verified 40 notes per model, default checkpoints, distinct result IDs and playable file headers. See [synthetic responses](web/API.md#example-responses). Adapter caches were available. This checks integration only, with no cold-start or accuracy comparison.
 
 ## 2026-12-31 · Synthetic v1 · M4 Pro, macOS 15.8.3, Python 3.12.9, FFmpeg 8.1.2
 

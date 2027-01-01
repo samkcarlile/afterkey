@@ -56,8 +56,8 @@ kill "$api_pid"
 Use Finder as an intermediate step for Voice Memos. The destination reads
 local audio URLs only. Promise-only drags are unsupported and a temporary
 file must still exist when its turn in the queue arrives. Direct Voice
-Memos drag remains unverified. Use only a disposable synthetic memo for
-that test. See [the experiment record](../EXPERIMENTS.md#2027-01-01--keyframe-phase-2).
+Memos drag failed during the [physical recheck](../EXPERIMENTS.md#phase-5-physical-recheck).
+Use a disposable synthetic memo for any retest.
 
 ## Phase 3 MIDI delivery
 
