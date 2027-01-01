@@ -15,10 +15,18 @@ Paste the following into a new Codex session in this checkout. Reuse it once per
 | 1. Shared backend | **Next** | Pending |
 | 2. Native drop and queue | Waiting | Pending |
 | 3. MIDI delivery | Waiting | Pending |
-| 4. Audition | Waiting | Pending |
-| 5. Everyday launch and release check | Waiting | Pending |
+| 4. Audition | **Done** | [Offline alignment, lifecycle and native inspection](../EXPERIMENTS.md#2027-01-01--keyframe-phase-4) |
+| 5. Everyday launch and release check | **Next** | Pending |
 
-**Latest handoff · 2027-01-01.** Design only. No native code or new endpoints yet. Start Phase 1 with lab/core.py, lab/api.py, tests/test_api.py and web/API.md. The existing lab, workbench and design docs form the local Git baseline on `main`. Reuse this checkout for its ignored model environments, weights and private collection. Check `git status` before editing and preserve unrelated changes. Never reset, clean or stage the whole tree.
+**Latest handoff · 2027-01-01 · Phase 4 complete.** Preserve all uncommitted Phases 1–3, including lab/jobs.py, tests/test_shared.py and the native package. No backend, worker or web edits in Phase 4.
+
+- Added Playback, Audition, PianoRoll and Transport in mac/Sources/Keyframe and three matching test files for playback, audition and roll. App, Panel, Client and MIDIDrag were untracked. Their Phase 4 edits are applied locally and recorded in [a patch](keyframe-phase4.patch) to keep earlier work out of the commit. Do not reapply in this checkout.
+- [Controls and setup](../mac/Audition.md) · [alignment, silence, both appearances, memory and limitations](../EXPERIMENTS.md#2027-01-01--keyframe-phase-4). Passed `./mac/build`, `codesign --verify mac/.build/Keyframe.app`, `swift test --package-path mac`, `KEYFRAME_DELIVERY_FIXTURE="$D" swift test --package-path mac` (all 17 with fixture) and `PIANO_LAB_DATA="$(mktemp -d)" ./smoke`. Test app and API stopped.
+- **Start Phase 5** by inspecting the live package and the service identity check in Client. Split service lifecycle and packaging as assigned below. Test with disposable stores and projects. Carry Logic, Bitwig and direct Voice Memos separately. Keep Finder fallback. Reuse remains inferred from first-poll completion. Recheck drag during playback, physical output changes and VoiceOver where possible.
+
+**Paste into the next session**
+
+> Coordinate Phase 5 only of the Keyframe macOS menu bar app. Read AGENTS.md, docs/menu-bar-design.md, docs/menu-bar-coordinator.md, web/API.md, mac/README.md and mac/Audition.md. Preserve uncommitted Phases 1–3 and the applied Phase 4 integration. Delegate backend discovery, child lifecycle and workbench launch to one agent and packaging, diagnostics and clean-launch testing to another. Own integration, polish, documentation and release acceptance. Use isolated synthetic fixtures. Test Logic, Bitwig and direct Voice Memos separately where safe. Run native checks and smoke, record limitations, update the ledger and handoff, and commit only Phase 5 changes. Leave distribution deferred.
 
 ## Phase assignments and exit checks
 

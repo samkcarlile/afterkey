@@ -1,5 +1,14 @@
 # Experiment log
 
+## 2027-01-01 · Keyframe Phase 4
+
+[Native reproduction and controls](mac/Audition.md). Built and verified the signed debug bundle. Used the isolated Phase 3 pair of same-name AAC excerpts with 20 and 41 Kasper notes. All 17 Swift tests passed with the fixture. Normal runs skip the two API tests. Isolated smoke passed with 12 Python passes, one opt-in skip, a Starlette deprecation warning, seven Bun passes, Ruff, Biome, typecheck and build.
+
+- **Timing and routing.** AVAudioEngine manual rendering at 44,100 Hz in 256-frame blocks (5.805 ms). Opposite signs and distinct attack offsets on two mono streams. Across 128 periods of 4,096 frames and 127 gain switches, every selected attack was at its expected frame (maximum error 0, no drift). Checked the ramp through zero and selected polarity after 1,536 frames. Five non-block-aligned seeks hit the expected attack. The next 512 samples after pause and EOF were zero. Stop rejected render and replay.
+- **Integrated path.** The fixture test used the verified API, exact recent result IDs, canceled load, shortcuts, pause used by drag, selection replacement, collapse and reopen. The playhead advanced by 4,096 frames after an offline pull. The paused graph returned 512 zeros. Only the expanded take retains notes and file handles. WAV downloads stream to temporary files unlinked after opening. Clip detail JSON still includes other results during decode.
+- **Native inspection.** A temporary accessory build opened the popover and posted local key events. Only scratch WAVs were replaced with equal-length zeros for device output, then restored before the final fixture run. Inspected synthetic hosting-view captures with forced Aqua and Dark Aqua and a system window background. Down selected the 41-note take, Right sought one second, Space played, and 2 switched to MIDI. The clock moved from 1.552 to 2.245 s and the cursor advanced. Up stopped the old player and selected the 20-note take paused on Original. Escape while playing released the graph. After the close animation, reopening restored 0.363855 s paused. The termination callback stopped a playing graph. Held references reported inactive after row change, close and quit.
+- **Memory.** Sampled process resident size via mach_task_basic_info, 53,408 KiB before expansion and 77,920 / 78,064 / 77,888 KiB after 10 / 20 / 30 alternating loads following captures. No sustained growth in this short run. Long takes, physical device changes, live VoiceOver and physical drag during playback remain unverified.
+
 ## 2026-12-31 · Synthetic v1 · M4 Pro, macOS 15.8.3, Python 3.12.9, FFmpeg 8.1.2
 
 **Decision** Start with Kasper v0.7.0 ensemble, 0.5 s overlap, Rust acoustic preset, onset 0.4. Compare with Transkun V2 noext, segment 16 s, hop 8 s, bias 0. Try V2 aug if key releases sound unnaturally short. Keep individual predictions available. No automated cross-model merge.
