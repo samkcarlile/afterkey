@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ $(uname -m) == arm64 && $(uname -s) == Darwin ]] || exit 1
+export UV_CACHE_DIR="$PWD/.uv-cache" MACOSX_DEPLOYMENT_TARGET=15.0
+mkdir -p mac/.build
+python=$(uv python find --system --managed-python 3.12.9)
+revision=$("$python" -c 'import json; print(json.load(open("adapters/kasper/assets.json"))["commit"])')
+repo=adapters/kasper/upstream
+if [[ ! -d $repo/.git ]]; then
+    repo=mac/.build/kasper
+    git init -q "$repo"
+    git -C "$repo" fetch --depth=1 https://github.com/kasper0406/audio-to-midi "$revision"
+    git -C "$repo" checkout --detach FETCH_HEAD
+fi
+[[ $(git -C "$repo" rev-parse HEAD) == "$revision" ]] || exit 1
+[[ -z $(git -C "$repo" --no-optional-locks status --porcelain -uall) ]] || exit 1
+stage=$(mktemp -d "$PWD/mac/.build/package.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+git -C "$repo" archive "$revision" | tar xf - -C "$stage"
+export CARGO_ENCODED_RUSTFLAGS="$(printf '%s\037%s\037%s\037%s\037%s' -C link-arg=-undefined -C link-arg=dynamic_lookup "--remap-path-prefix=$HOME=/build")"
+export PYO3_PYTHON="$python" CARGO_TARGET_DIR="$PWD/mac/.build/decoder"
+export CARGO_HOME="$PWD/adapters/kasper/.cache/cargo"
+(cd "$stage/rust-plugins" && cargo build --locked --release --features python)
+[[ -x mac/.build/ffmpeg-7.1.1/ffprobe && -x mac/.build/ffmpeg-7.1.1/ffmpeg ]] || ./mac/build-audio
+uv export --frozen --no-dev --no-emit-project -o "$stage/api.txt" >/dev/null
+for group in api kasper; do
+    requirements="$stage/api.txt"
+    if [[ $group == kasper ]]; then requirements=adapters/kasper/requirements.txt; fi
+    uv pip install --link-mode copy --only-binary :all: --python "$python" --target "$stage/$group" --no-deps -r "$requirements"
+done
+(cd web && VITE_KASPER_ONLY=1 bun run build)
+swift build --package-path mac -c release
+"$python" mac/package.py "$stage" "$(swift build --package-path mac -c release --show-bin-path)/Afterkey" "${1:-0.1.0}" "${2:-1}"

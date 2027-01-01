@@ -5,17 +5,20 @@ import json
 import os
 import platform
 import subprocess
+import sys
 import time
 from functools import lru_cache
+from pathlib import Path
 
 import psutil
 
 from . import store
-from .locations import cache_root
+from .locations import PACKAGED, cache_root
 from .samples import ROOT
 from .store import digest, load, save
 
-SUPPORTED_MODELS = ("kasper", "transkun")
+MODELS = Path.home() / "Library/Application Support/Afterkey/Models"
+SUPPORTED_MODELS = ("kasper",) if PACKAGED else ("kasper", "transkun")
 
 
 def models():
@@ -33,6 +36,18 @@ class WorkerError(RuntimeError):
 def verify_upstream(model):
     base = ROOT / "adapters" / model
     pin = load(base / "assets.json")["commit"]
+    if PACKAGED:
+        manifest = load(ROOT / "manifest.json")
+        if (
+            manifest["commit"] != pin
+            or not manifest["files"]
+            or any(
+                _sha(ROOT / name) != expected
+                for name, expected in manifest["files"].items()
+            )
+        ):
+            raise WorkerError("Reinstall Afterkey to restore Kasper.")
+        return
     try:
 
         def git(*args):
@@ -56,10 +71,10 @@ def _sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def verify_weights(model, checkpoint=None):
+def verify_weights(model, checkpoint=None, *, weights=None):
     base = ROOT / "adapters" / model
     assets = load(base / "assets.json")
-    weights = base / "weights"
+    weights = weights or (MODELS if PACKAGED else base / "weights")
     try:
         if model == "kasper":
             root = weights / f"audio_to_midi_checkpoints_{assets['version']}_ensemble"
@@ -80,6 +95,8 @@ def verify_weights(model, checkpoint=None):
                 return
     except (OSError, KeyError):
         pass
+    if PACKAGED:
+        raise WorkerError("Check Kasper Setup in Settings.")
     raise WorkerError(f"Check {model} checkpoint files. Run the adapter setup.")
 
 
@@ -96,10 +113,19 @@ def stages(model, config=None):
         raise ValueError("Invalid checkpoint")
     if model == "kasper":
         inference = digest(assets, base / "probabilities.py", base / "requirements.txt")
+        decoder = digest(base / "worker.py", defaults)
+        # v0.1 only relocated cache and checkpoint paths. Keep existing saved
+        # versions current for this exact worker/defaults pair. Any subsequent
+        # code or preset change still produces its own decoder key.
+        if (
+            decoder
+            == "7b92cc18dd04030b611cbf85fac3d9124f71833eb72cfd2b54156368c81919ae"
+        ):
+            decoder = "f9275d76cb88888c37d92bb2013b867f5005a0c0187de4e30554acc0d465855f"
         return {
             "upstream": assets["commit"],
             "inference": inference,
-            "decoder": digest(base / "worker.py", defaults),
+            "decoder": decoder,
         }
     pin = assets["checkpoints"][checkpoint]
     return {
@@ -129,15 +155,21 @@ def fingerprint_model(model, config=None):
         raise WorkerError(f"Check {model} adapter files. Run ./mac/doctor.") from exc
 
 
-def worker(model, jobs, config, progress):
+def worker(model, jobs, config, progress, *, weights=None):
     base = ROOT / "adapters" / model
     try:
         revisions = stages(model, config)
         verify_upstream(model)
-        verify_weights(model, config.get("checkpoint"))
+        verify_weights(model, config.get("checkpoint"), weights=weights)
     except (OSError, KeyError, ValueError) as exc:
         raise WorkerError(f"Check {model} adapter files and configuration.") from exc
-    if not os.access(base / ".venv/bin/python", os.X_OK):
+    command = [str(base / ".venv/bin/python"), str(base / "worker.py")]
+    env = os.environ.copy()
+    if PACKAGED:
+        command = [sys.executable, "-IBS", str(ROOT / "runtime.py"), "worker"]
+        env["AFTERKEY_CACHE"] = str(cache_root(store.DATA) / "kasper")
+        env["AFTERKEY_MODEL_DIRECTORY"] = str(weights or MODELS)
+    elif not os.access(base / ".venv/bin/python", os.X_OK):
         raise WorkerError(f"Missing {model} environment. Run the adapter setup.")
     request = jobs[0][1] / "request.json"
     save(
@@ -156,11 +188,14 @@ def worker(model, jobs, config, progress):
     peak = 0
     with log.open("w") as f:
         proc = psutil.Popen(
-            [str(base / ".venv/bin/python"), str(base / "worker.py"), str(request)],
+            [*command, str(request)],
             cwd=ROOT,
             env=dict(
-                os.environ,
-                KEYFRAME_PROBABILITIES=str(cache_root(store.DATA) / "probabilities"),
+                env,
+                KEYFRAME_PROBABILITIES=str(
+                    (request.parent if weights else cache_root(store.DATA))
+                    / "probabilities"
+                ),
             ),
             stdout=f,
             stderr=subprocess.STDOUT,
@@ -172,6 +207,10 @@ def worker(model, jobs, config, progress):
                 pass
             time.sleep(0.15)
     if proc.returncode:
+        if PACKAGED:
+            raise WorkerError(
+                "Kasper failed. Check Diagnostics and repair in Settings."
+            )
         raise WorkerError(f"{model} failed. Check model settings and run ./mac/doctor.")
     return {
         "stages": revisions,

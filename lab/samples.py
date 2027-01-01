@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / ".lab"
+DATA = ROOT if (ROOT / "runtime.py").is_file() else ROOT / ".lab"
 BANKS = {
     "kite": "gleitz/midi-js-soundfonts/044fab8e1456bfafc5776e86dfd6bb8697149aef/MusyngKite/acoustic_grand_piano-mp3",
     "salamander": "Tonejs/audio/efd8296360f9526e379bfbe5c1698ff54d6a1d34/salamander",

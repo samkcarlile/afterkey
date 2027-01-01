@@ -5,6 +5,7 @@ import sys
 import uuid
 from pathlib import Path
 
+PACKAGED = (Path(__file__).resolve().parents[1] / "runtime.py").is_file()
 LAB = Path(__file__).resolve().parents[1] / ".lab"
 
 
@@ -48,7 +49,20 @@ def selected_store():
     try:
         (SUPPORT / "active").lstat()
     except FileNotFoundError:
-        return LAB
+        if not PACKAGED:
+            return LAB
+        # Never adopt an unverified copy or replace a marker.
+        library = SUPPORT / "Library"
+        library.mkdir(parents=True, mode=0o700)
+        identity = library / "collection_id"
+        with identity.open("x") as f:
+            f.write(uuid.uuid4().hex + "\n")
+        import tempfile
+
+        with tempfile.NamedTemporaryFile(dir=SUPPORT, mode="w") as tmp:
+            tmp.write(identity.read_text())
+            tmp.flush()
+            (SUPPORT / "active").hardlink_to(tmp.name)
     return stable_store()
 
 

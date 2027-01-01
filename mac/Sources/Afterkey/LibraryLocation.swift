@@ -12,6 +12,9 @@ enum LibraryLocation {
         process.executableURL = checkout.appending(path: ".venv/bin/python")
         process.arguments = ["-B", "-m", "lab.locations"]
         process.environment = environment
+        if Distribution.packaged {
+            Distribution.configure(process, root: checkout, action: "library")
+        }
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice

@@ -129,7 +129,7 @@ export function App() {
       ) : (
         <section className="empty">
           <FiActivity size={48} />
-          <h1>Compare piano transcriptions</h1>
+          <h1>Transcribe a piano recording</h1>
           <p>Drop a recording here to begin. Audio stays on this Mac.</p>
           <Button onPress={browse}>
             <FiUpload />

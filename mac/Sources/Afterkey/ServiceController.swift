@@ -6,6 +6,7 @@ enum ServiceProbe {
         let apiMajor: Int
         let ready: Bool
         let collectionId: String
+        let standalone: Bool?
     }
 
     private static func read(_ url: URL, session: URLSession) async throws -> Data {
@@ -27,6 +28,7 @@ enum ServiceProbe {
         // Health publishes the collection marker on the first connection.
         let local = try String(contentsOf: store.appending(path: "collection_id"), encoding: .utf8)
         guard health.service == "afterkey", health.apiMajor == 1, health.ready,
+              !Distribution.packaged || health.standalone == true,
               !health.collectionId.isEmpty,
               health.collectionId == local.trimmingCharacters(in: .whitespacesAndNewlines)
         else { throw ServiceError(message: "Cannot verify the Afterkey API and collection.") }
@@ -67,6 +69,11 @@ actor ServiceController {
 
     func workbench(clip: String?, kasper: String? = nil) async throws -> URL {
         try await ensureReady()
+        if Distribution.packaged {
+            let base = URL(string: "http://127.0.0.1:\(apiPort)/api/")!
+            try await ServiceProbe.verify(base: base, store: store, session: session, web: true)
+            return Self.workbenchURL(port: apiPort, clip: clip, kasper: kasper)
+        }
         try await connect(.web, port: webPort)
         return Self.workbenchURL(port: webPort, clip: clip, kasper: kasper)
     }
@@ -127,6 +134,10 @@ actor ServiceController {
         let files = FileManager.default
         switch kind {
         case .api:
+            if Distribution.packaged {
+                Distribution.configure(child, root: checkout, action: "serve", arguments: [String(port)])
+                break
+            }
             let python = checkout.appending(path: ".venv/bin/python")
             guard files.isExecutableFile(atPath: python.path) else {
                 throw ServiceError(message: "Missing API environment. Run setup and rebuild Afterkey.")

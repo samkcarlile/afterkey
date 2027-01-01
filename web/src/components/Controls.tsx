@@ -177,9 +177,11 @@ export function ModelPanel({
     <>
       <div className="row justify-between">
         <h2>Transcription</h2>
-        <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => run(models)}>
-          Run both
-        </Button>
+        {models.length > 1 && (
+          <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => run(models)}>
+            Run both
+          </Button>
+        )}
       </div>
       {models.map((m, i) => {
         const r = results[m];
@@ -323,7 +325,12 @@ export function Help({ close }: { close: () => void }) {
     <Dialog title="Keyboard & gestures" close={close}>
       {Object.entries({
         Space: "Play / pause",
-        "1 · 2 · 3": "Original audio / Kasper MIDI / Transkun MIDI",
+        ...(models.length > 1
+          ? {
+              "1 · 2 · 3": "Original audio / Kasper MIDI / Transkun MIDI",
+              "[ · ]": "Previous / next disagreement",
+            }
+          : { "1 · 2": "Original audio / Kasper MIDI" }),
         X: "Switch original and last MIDI source",
         "← · →": "Seek 1 second (Shift for 5)",
         L: "Loop selection or whole clip",
@@ -331,7 +338,7 @@ export function Help({ close }: { close: () => void }) {
         "− · +": "Zoom out / in",
         "0": "Fit clip",
         F: "Flag at cursor",
-        "[ · ]": "Previous / next disagreement",
+
         Drag: "Select range or move an edge",
         "Double click": "Flag a pitch on the roll",
         Scroll: "Zoom at pointer, Shift to pan",

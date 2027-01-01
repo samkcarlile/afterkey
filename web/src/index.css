@@ -14,7 +14,7 @@ main {
   flex-direction: column;
   height: 100dvh;
   min-height: 490px;
-  min-width: 950px;
+  min-width: 880px;
 }
 .row {
   display: flex;
@@ -580,6 +580,14 @@ summary {
 }
 @media (max-width: 1100px) {
   .sound > span {
+    display: none;
+  }
+}
+@media (max-width: 950px) {
+  .listen .button {
+    padding-inline: 4px;
+  }
+  .tools h2 {
     display: none;
   }
 }

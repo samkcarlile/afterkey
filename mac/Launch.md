@@ -1,6 +1,8 @@
 # Afterkey on this Mac
 
-## Install or update
+For the standalone download, see the [private beta guide](Beta.md).
+
+## Install or update from a checkout
 
 Quit Afterkey from the menu bar first. From the configured checkout run
 
@@ -18,7 +20,7 @@ The installer builds a release bundle, verifies the staged copy’s ad hoc
 signature and replaces the installed Afterkey in one step. It never moves recordings.
 An update from another checkout requires a verified active library.
 Keep the configured checkout and installed dependencies in place. Rerun
-`./mac/install` after moving the checkout or changing FFmpeg or Node. Distribution remains deferred.
+`./mac/install` after moving the checkout or changing FFmpeg or Node.
 
 For a build without installation, use `./mac/build release` or `./mac/build`
 for debug. Both write to the same hidden `mac/.build/Afterkey.app`. Use

@@ -311,3 +311,43 @@ Compared the four native note arrays and MIDI files directly and all three input
 **Accuracy and launch follow-up.** A separate fresh-store `./piano bench --label native-final` ran all four primary conditions with both models, all eight cache flags false. `./piano compare baselines/v1 RUN` returned zero deltas. Direct comparison of every stored baseline metric also matched for every condition. Kasper scored 99.01% pooled onset F1, 26 misses (14 quiet inner), one extra and 77/100 exact chords. Transkun scored 96.88%, 68 misses (40 quiet inner), 16 extras and 56/100 exact chords. Both retained 148/148 repeats. This is synthetic regression evidence only. A final uninstrumented clean launch passed, giving three consecutive passes after the initial unexplained failure. `./mac/doctor` passed against the isolated store. No test listeners remained.
 
 **Tradeoffs.** The size check excludes uploads over 2 MiB from grouping before decode. Smaller compressed files can still delay a neighbor during import. An uncached worker batch publishes after inference returns, so the first drop in a group waits for other members. Reducing this delay without giving up throughput would require earlier publication from the worker. Recent still performs linear metadata checks. The streaming import uses pyloudnorm filter definitions through a private attribute. Keep byte-equivalence tests in the dependency upgrade process.
+
+## Private Mac beta 0.1.0 · January 1, 2027
+
+Apple Silicon, macOS 15.8.3. All conversion inputs were synthetic. The
+standalone app contained 647.1 MiB of files (675 MiB allocated locally).
+The pinned ensemble was 65,049,259 bytes compressed and 62.2 MiB extracted.
+
+- With preinstalled weights and fresh caches, importing the bundled
+  Salamander middle C MP3 through the relocated API took 20.01 s to reach
+  a rendered result. A second cold run with the checkout and external
+  network denied to the service and worker took 19.25 s. Both WAVs had
+  signal and the five-second MIDI parsed with a nonzero note-on.
+- Stopping a download after its first block and restarting setup in the
+  same temporary home took 20.96 s from retry through archive and tree
+  verification, synthetic inference and activation. The following import
+  took 8.34 s with compilation caches warm. These observations include
+  download or startup costs as indicated and are not accuracy estimates.
+- The native button advanced through download and preparation to the
+  three usage instructions. Get Started opened Recent. An existing
+  checkout service on 18746 refused attachment as intended. The final
+  beta uses 18747 to avoid this conflict. LaunchServices with a minimal
+  PATH, disposable weights, silent AAC import and idle quit passed before
+  the port change.
+- The six-second synthetic repeat passage produced 40 notes per developer
+  model. During Loop 5s, 1 / 2 / 3 and X switched tracks, and 4.480 s
+  wrapped to 0.194 s with the playhead moving back. The selection started
+  with MThd. Checked 1440×900 and 900×750. The packaged workbench showed
+  only Original and Kasper and played the Kasper render.
+- Local release checks included actionlint, seven version cases and a
+  stubbed GitHub CLI covering successful creation, an existing release,
+  repository visibility, moved tag and bad checksum. No release was
+  published. A hosted workflow run, physical clean-Mac Finder and
+  Gatekeeper checks, and verification of downloaded release assets remain
+  pending. See [the beta guide](mac/Beta.md).
+- Final mounted 221 MiB DMG, build 1. Setup recovered from interruption
+  in 22.05 s. Offline import to render took 6.95 s with checkout access
+  denied. The copied app passed playback file, selection MIDI, relaunch,
+  strict signature and SHA-256 checks. The opt-in two-worker Python suite
+  passed 83 tests with one Starlette deprecation warning. The default
+  Swift suite, 25 Bun tests, Ruff, Biome, typecheck and build passed.

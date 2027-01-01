@@ -12,7 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import annotations, results, store
 from .audio import crop, midi
 from .jobs import JobQueue
-from .locations import CACHES, cache_root
+from .locations import CACHES, PACKAGED, cache_root
 from .recent import recent_recordings
 from .recordings import Clip, prepare, read_manifest, recordings
 from .store import atomic, save
@@ -62,6 +62,7 @@ def health():
         "api_major": 1,
         "collection_id": ident,
         "ready": True,
+        **({"standalone": True} if PACKAGED else {}),
     }
 
 

@@ -54,6 +54,7 @@ final class PanelPreferences {
 
 struct PanelSettings: View {
     @Bindable var preferences: PanelPreferences
+    var setup: () -> Void = {}
     @Environment(\.colorScheme) private var scheme
 
     // A fixed sample keeps the preview independent of the library and player.
@@ -134,6 +135,7 @@ struct PanelSettings: View {
             Divider()
             HStack {
                 Spacer()
+                if Distribution.packaged { Button("Kasper Setup…", action: setup) }
                 Button("Restore Defaults") {
                     preferences.mode = .dark
                     preferences.accent = .green

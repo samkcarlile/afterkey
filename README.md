@@ -86,9 +86,20 @@ Application Support or select a separate store with `PIANO_LAB_DATA`.
 
 Use trusted files and keep the unauthenticated API and workbench on
 loopback. Keep recordings, raw predictions and private reports out of Git.
-Review [sample credits and model terms](docs/assets.md) before redistribution.
+
+## Model credits
+
+Afterkey uses [Kasper audio-to-midi](https://github.com/kasper0406/audio-to-midi)
+for menu bar transcription and offers [Transkun V2](https://github.com/Yujia-Yan/Transkun)
+in the workbench. See [sample credits and model terms](docs/assets.md) for
+pinned versions and redistribution notes.
 
 ## Development
+
+Use `./dev` for web changes with live updates. Restart it after editing the
+Python API. For Swift changes, quit the debug copy, run `./mac/build` and
+reopen `mac/.build/Afterkey.app`. SwiftPM reuses previous builds. Reserve
+`./mac/package` and `./mac/dmg` for [standalone builds](mac/Beta.md).
 
 | Directory | Contents |
 | --- | --- |
@@ -107,3 +118,18 @@ swift test --package-path mac # Native tests
 
 See the [documentation index](docs/README.md) for API details, model
 configuration, experiment results and engineering plans.
+
+### Optional cleanup
+
+Cleanup only runs when requested. Stop builds before cleaning. Add
+`--dry-run` to any level to preview the selected paths and estimated size.
+
+- `./clean` removes generated Swift, packaging and web build outputs.
+- `./clean --caches` also clears local uv downloads. Installed dependencies
+  remain usable. Future setup and package builds may need fresh downloads.
+- `./clean --deep` also removes all three Python environments and
+  `web/node_modules`. Quit the checkout app and stop dev services first,
+  then run `./setup` before resuming development.
+
+All levels leave `.lab`, user libraries, model weights, upstream trees
+and release files under `mac/.build/images/` alone.

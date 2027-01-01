@@ -7,6 +7,8 @@ struct Failure: Error, CustomStringConvertible {
     init(_ message: String) { description = message }
 }
 
+let apiPort = CommandLine.arguments.contains("--standalone") ? 18747 : 18746
+
 func portFree() -> Bool {
     let fd = socket(AF_INET, SOCK_STREAM, 0)
     guard fd >= 0 else { return false }
@@ -14,7 +16,7 @@ func portFree() -> Bool {
     var address = sockaddr_in()
     address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
     address.sin_family = sa_family_t(AF_INET)
-    address.sin_port = UInt16(18746).bigEndian
+    address.sin_port = UInt16(apiPort).bigEndian
     address.sin_addr.s_addr = inet_addr("127.0.0.1")
     return withUnsafePointer(to: &address) {
         $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -37,7 +39,7 @@ func run(_ tool: String, _ args: [String]) throws -> Data {
 
 func api(_ path: String, form: [String] = []) throws -> Data {
     try run("/usr/bin/curl", ["-q", "-fsS", "--noproxy", "*", "--max-time", "5"] + form
-        + ["http://127.0.0.1:18746/api/\(path)"])
+        + ["http://127.0.0.1:\(apiPort)/api/\(path)"])
 }
 
 @MainActor
@@ -47,13 +49,15 @@ func test() async throws {
     switch Array(CommandLine.arguments.dropFirst()) {
     case []:
         bundle = URL(filePath: #filePath).deletingLastPathComponent().appending(path: ".build/Afterkey.app")
+    case ["--standalone"]:
+        bundle = URL(filePath: #filePath).deletingLastPathComponent().appending(path: ".build/distribution/Afterkey.app")
     case ["--installed"]:
         bundle = files.homeDirectoryForCurrentUser.appending(path: "Applications/Afterkey.app")
     default:
-        throw Failure("Usage: swift mac/clean-launch.swift [--installed]")
+        throw Failure("Usage: swift mac/clean-launch.swift [--installed|--standalone]")
     }
     guard NSRunningApplication.runningApplications(withBundleIdentifier: "local.pianolab.Afterkey").isEmpty,
-          portFree() else { throw Failure("Quit Afterkey and free port 18746 first.") }
+          portFree() else { throw Failure("Quit Afterkey and free port \(apiPort) first.") }
     _ = try run("/usr/bin/codesign", ["--verify", "--strict", bundle.path])
     let scratch = files.temporaryDirectory.appending(path: "Afterkey \(UUID())")
     try files.createDirectory(at: scratch, withIntermediateDirectories: false)
@@ -64,7 +68,21 @@ func test() async throws {
     config.activates = false
     config.createsNewApplicationInstance = true
     config.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "PIANO_LAB_DATA": scratch.path]
-    let app = try await NSWorkspace.shared.openApplication(at: bundle, configuration: config)
+    var launch = bundle
+    if CommandLine.arguments.contains("--standalone") {
+        let weights = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "adapters/kasper/weights")
+        let models = scratch.appending(path: "Library/Application Support/Afterkey/Models")
+        try files.createDirectory(at: models, withIntermediateDirectories: true)
+        for file in try files.contentsOfDirectory(at: weights, includingPropertiesForKeys: nil)
+            where file.lastPathComponent.hasPrefix("audio_to_midi_checkpoints_") {
+            try files.copyItem(at: file, to: models.appending(path: file.lastPathComponent))
+        }
+        config.environment["HOME"] = scratch.path
+        launch = scratch.appending(path: "Afterkey.app")
+        try files.copyItem(at: bundle, to: launch)
+    }
+    let app = try await NSWorkspace.shared.openApplication(at: launch, configuration: config)
     var failure: Error?
     do {
         let marker = scratch.appending(path: "collection_id")
@@ -87,6 +105,7 @@ func test() async throws {
         try await Task.sleep(for: .milliseconds(100))
     }
     guard app.isTerminated && portFree() else { throw Failure("App or owned service still running.") }
+    _ = try run("/usr/bin/codesign", ["--verify", "--strict", "--deep", launch.path])
     try files.removeItem(at: scratch)
     if let failure { throw failure }
     print("LaunchServices, clean PATH, collection identity, silent AAC import and idle quit passed.")

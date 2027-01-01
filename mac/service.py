@@ -6,6 +6,13 @@ import sys
 import uvicorn
 
 from lab.api import app, jobs
+from lab.locations import PACKAGED
+from lab.samples import ROOT
+
+if PACKAGED:
+    from fastapi.staticfiles import StaticFiles
+
+    app.mount("/", StaticFiles(directory=ROOT / "web", html=True))
 
 
 async def main():

@@ -14,6 +14,7 @@ struct Panel: View {
     let choose: () -> Void
     let workbench: (Recent?) -> Void
     let diagnostics: () -> Void
+    var setup: () -> Void = {}
 
     // The popover material can stay dark when Light overrides the system.
     private var surface: Color {
@@ -29,7 +30,7 @@ struct Panel: View {
                 .allowsHitTesting(!preferences.showingSettings)
                 .accessibilityHidden(preferences.showingSettings)
             if preferences.showingSettings {
-                PanelSettings(preferences: preferences)
+                PanelSettings(preferences: preferences, setup: setup)
                     .transition(.opacity)
             }
         }

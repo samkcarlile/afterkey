@@ -21,3 +21,6 @@
 - [ ] Profile device playback latency, SwiftUI frame pacing and energy use with Instruments on synthetic recordings. Separate idle, paused, playing and scrubbing costs.
 - [ ] Benchmark cold and warm Recent refreshes above 4,096 recordings before considering a persistent index. Verify freshness after CLI and workbench writes.
 - [ ] If clean-launch verification fails again, capture startup timing and service readiness without logging recording names, paths or predictions.
+
+## Maintenance
+- [ ] Audit the 5.5 GB local checkout and reclaim space where practical. Check for shared files before estimating savings from Python caches and Swift build artifacts. Preserve recordings, annotations, experiment results, model weights and the separate Python environments. Document safe cleanup steps, measure actual space recovered and verify the Mac build and both models afterward.

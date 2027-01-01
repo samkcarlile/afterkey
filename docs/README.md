@@ -21,6 +21,7 @@
 
 ## Planning and history
 
+- [Mac distribution plan and phases 1–3 kickoff](mac-distribution.md)
 - [Mac backlog](backlog.md) and [engineering roadmap](afterkey-engineering-roadmap.md)
 - [Original menu bar design](menu-bar-design.md) and [implementation history](menu-bar-coordinator.md)
 - [Performance review](performance-review.md), [optimization plan](performance-plan.md) and [release measurements](../EXPERIMENTS.md#p5--final-release-comparison)

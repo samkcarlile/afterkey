@@ -12,10 +12,13 @@ enum Diagnostics {
                 environment["PATH"] = path
             }
             command.environment = environment
+            if Distribution.packaged {
+                Distribution.configure(command, root: checkout, action: "doctor")
+            }
             let pipe = Pipe()
             command.standardOutput = pipe
             command.standardError = FileHandle.nullDevice
-            let fallback = "Cannot run mac/doctor. Rebuild with ./mac/build from the current checkout."
+            let fallback = Distribution.packaged ? "Check the installation and reopen Afterkey." : "Cannot run mac/doctor. Rebuild with ./mac/build from the current checkout."
             do {
                 try command.run()
                 let data = try pipe.fileHandleForReading.readToEnd()

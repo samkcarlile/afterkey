@@ -1,5 +1,6 @@
-export const models = ["kasper", "transkun"] as const;
-export type Model = (typeof models)[number];
+export type Model = "kasper" | "transkun";
+export const models: readonly Model[] =
+  import.meta.env.VITE_KASPER_ONLY === "1" ? ["kasper"] : ["kasper", "transkun"];
 export type Source = Model | "original";
 export const labels = { original: "Original", kasper: "Kasper", transkun: "Transkun" };
 export type Span = { start: number; end: number };

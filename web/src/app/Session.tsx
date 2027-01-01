@@ -137,7 +137,11 @@ export function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
   }
   function annotate(t: number, p: number) {
     const model =
-      source !== "original" ? source : mode === "transkun" || !a ? "transkun" : "kasper";
+      source !== "original"
+        ? source
+        : mode === "transkun" || (!a && models.length > 1)
+          ? "transkun"
+          : "kasper";
     start(draftFlag(model, notes[model], t, p, duration));
   }
   function clear() {
@@ -307,22 +311,24 @@ export function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
         <section className="editor">
           <div className="row tools">
             <h2>Piano roll</h2>
-            <select
-              className="mode"
-              aria-label="Piano roll mode"
-              value={mode}
-              onChange={(e) => display(e.target.value as typeof mode)}
-            >
-              <option value="overlay">Overlay</option>
-              <option disabled={!both} value="differences">
-                Differences
-              </option>
-              {models.map((m) => (
-                <option key={m} disabled={!results[m]} value={m}>
-                  {labels[m]}
+            {models.length > 1 && (
+              <select
+                className="mode"
+                aria-label="Piano roll mode"
+                value={mode}
+                onChange={(e) => display(e.target.value as typeof mode)}
+              >
+                <option value="overlay">Overlay</option>
+                <option disabled={!both} value="differences">
+                  Differences
                 </option>
-              ))}
-            </select>
+                {models.map((m) => (
+                  <option key={m} disabled={!results[m]} value={m}>
+                    {labels[m]}
+                  </option>
+                ))}
+              </select>
+            )}
             <span className="grow" />
             <div className="row sound">
               {rendering ? <Spinner size="sm" aria-label="Rendering MIDI" /> : <FiMusic />}
@@ -459,47 +465,49 @@ export function Session({ clip, specs }: { clip: Clip; specs: Specs }) {
               </div>
             )}
           </section>
-          <section>
-            <div className="row justify-between">
-              <h2>Agreement</h2>
-              <small>±50 ms</small>
-            </div>
-            {both ? (
-              <>
-                <div className="bar">
-                  {[count, notes.kasper.length - count, notes.transkun.length - count].map(
-                    (n, i) => (
-                      <i key={["match", "kasper", "transkun"][i]} style={{ flex: n }} />
-                    ),
-                  )}
-                </div>
-                <div className="legend">
-                  <span>Matched</span>
-                  <b>{count}</b>
-                  <span>Kasper only</span>
-                  <b>{notes.kasper.length - count}</b>
-                  <span>Transkun only</span>
-                  <b>{notes.transkun.length - count}</b>
-                </div>
-                <div className="row nav">
-                  <span>{diff.length} disagreements</span>
-                  <span className="grow" />
-                  <Icon
-                    label="Previous disagreement"
-                    press={() => jump(-1)}
-                    disabled={!diff.length}
-                  >
-                    <FiChevronLeft />
-                  </Icon>
-                  <Icon label="Next disagreement" press={() => jump(1)} disabled={!diff.length}>
-                    <FiChevronRight />
-                  </Icon>
-                </div>
-              </>
-            ) : (
-              <p className="text-muted">Run both models to compare notes.</p>
-            )}
-          </section>
+          {models.length > 1 && (
+            <section>
+              <div className="row justify-between">
+                <h2>Agreement</h2>
+                <small>±50 ms</small>
+              </div>
+              {both ? (
+                <>
+                  <div className="bar">
+                    {[count, notes.kasper.length - count, notes.transkun.length - count].map(
+                      (n, i) => (
+                        <i key={["match", "kasper", "transkun"][i]} style={{ flex: n }} />
+                      ),
+                    )}
+                  </div>
+                  <div className="legend">
+                    <span>Matched</span>
+                    <b>{count}</b>
+                    <span>Kasper only</span>
+                    <b>{notes.kasper.length - count}</b>
+                    <span>Transkun only</span>
+                    <b>{notes.transkun.length - count}</b>
+                  </div>
+                  <div className="row nav">
+                    <span>{diff.length} disagreements</span>
+                    <span className="grow" />
+                    <Icon
+                      label="Previous disagreement"
+                      press={() => jump(-1)}
+                      disabled={!diff.length}
+                    >
+                      <FiChevronLeft />
+                    </Icon>
+                    <Icon label="Next disagreement" press={() => jump(1)} disabled={!diff.length}>
+                      <FiChevronRight />
+                    </Icon>
+                  </div>
+                </>
+              ) : (
+                <p className="text-muted">Run both models to compare notes.</p>
+              )}
+            </section>
+          )}
           <section>
             <div className="row">
               <h2>Flags</h2>

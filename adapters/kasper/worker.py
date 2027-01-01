@@ -10,8 +10,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 HERE = Path(__file__).resolve().parent
-CACHE = HERE / ".cache"
-CACHE.mkdir(exist_ok=True)
+CACHE = Path(os.environ.get("AFTERKEY_CACHE", HERE / ".cache"))
+CACHE.mkdir(parents=True, exist_ok=True)
 os.environ["JAX_PLATFORMS"] = "cpu"
 os.environ["MPLCONFIGDIR"] = str(CACHE / "mpl")
 os.environ["XDG_CACHE_HOME"] = str(CACHE)
@@ -23,7 +23,12 @@ import numpy as np
 from eval_metrics import decode_packed_with_backend
 
 # isort: split
+import probabilities
 from probabilities import ASSETS, MEMBERS, frames
+
+if "AFTERKEY_MODEL_DIRECTORY" in os.environ:
+    probabilities.CACHE = CACHE
+    probabilities.WEIGHTS = Path(os.environ["AFTERKEY_MODEL_DIRECTORY"]) / probabilities.WEIGHTS.name
 
 VERSION = f"{ASSETS['version']} EMA step 150000 / {ASSETS['commit']}"
 

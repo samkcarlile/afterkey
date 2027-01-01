@@ -1,0 +1,69 @@
+#!/bin/bash
+# Only generated checkout paths belong here. Never sweep ignored files or .lab.
+set -euo pipefail
+cd -P "$(dirname "$0")"
+
+usage() {
+    cat <<'HELP'
+Usage: ./clean [--dry-run] [--caches | --deep]
+  Default     Remove rebuildable Mac and web outputs. Keep mac/.build/images.
+  --caches    Also clear local uv downloads. Installed environments still work.
+  --deep      Also remove Python environments and node_modules. Run ./setup afterwards.
+  --dry-run   List the selected paths and estimated size without deleting anything.
+
+Stop builds before cleaning. Quit checkout-based apps and services before --deep.
+All levels preserve .lab, libraries, model weights, upstream trees and release images.
+Example: ./clean --caches --dry-run
+HELP
+}
+
+preview=false
+caches=false
+deep=false
+for option in "$@"; do
+    case "$option" in
+        --dry-run) preview=true ;;
+        --caches) caches=true ;;
+        --deep) caches=true; deep=true ;;
+        --help|-h) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
+
+targets=(
+    mac/.build/{Afterkey.app,arm64-apple-macosx,build.db,debug,release}
+    mac/.build/{debug.yaml,release.yaml,plugin-tools.yaml,decoder}
+    mac/.build/{distribution/Afterkey.app,ffmpeg-7.1.1,ffmpeg.tar.xz}
+    web/dist
+)
+if $caches; then
+    targets+=(.uv-cache adapters/{kasper,transkun}/.uv-cache)
+fi
+if $deep; then
+    targets+=(.venv adapters/{kasper,transkun}/.venv web/node_modules)
+fi
+
+# Check every ancestor before deleting anything. SwiftPM's debug and release
+# entries are themselves symlinks, which rm unlinks without following.
+selected=()
+total=0
+for item in "${targets[@]}"; do
+    parent=$item
+    while [[ $parent == */* ]]; do
+        parent=${parent%/*}
+        if [[ -L $parent ]]; then
+            echo "Refusing to clean through symbolic link: $parent" >&2
+            exit 1
+        fi
+    done
+    if [[ -e $item || -L $item ]]; then
+        size=$(du -sk "$item")
+        total=$((total + ${size%%[[:space:]]*}))
+        selected+=("$item")
+        echo "$size"
+    fi
+done
+echo "Selected $total KiB (individual sizes in KiB)"
+if $preview || [[ -z ${selected[0]-} ]]; then exit 0; fi
+rm -rf -- "${selected[@]}"
+if $deep; then echo "Run ./setup before developing again."; fi

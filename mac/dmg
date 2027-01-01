@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+app=mac/.build/distribution/Afterkey.app
+version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+file="Afterkey-$version-arm64.dmg"
+stage=$(mktemp -d "$PWD/mac/.build/image.XXXXXX")
+mounted=false
+cleanup() {
+    if $mounted; then hdiutil detach "$stage/mount" || return; fi
+    rmdir "$stage/mount" || return
+    rm -rf "$stage"
+}
+trap cleanup EXIT
+mkdir "$stage/root" "$stage/mount"
+ditto "$app" "$stage/root/Afterkey.app"
+ln -s /Applications "$stage/root/Applications"
+hdiutil create -volname Afterkey -fs HFS+ -format UDZO -srcfolder "$stage/root" "$stage/$file"
+hdiutil attach -readonly -nobrowse -mountpoint "$stage/mount" "$stage/$file"
+mounted=true
+[[ $(readlink "$stage/mount/Applications") == /Applications ]] || exit 1
+.venv/bin/python mac/test-package.py "$stage/mount/Afterkey.app"
+hdiutil detach "$stage/mount"
+mounted=false
+mkdir -p mac/.build/images
+mv "$stage/$file" "mac/.build/images/$file"
+cd mac/.build/images
+shasum -a 256 "$file" > SHA256SUMS.txt
+shasum -a 256 -c SHA256SUMS.txt
