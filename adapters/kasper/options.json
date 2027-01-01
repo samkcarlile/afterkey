@@ -1,0 +1,21 @@
+{
+  "description": "audio-to-midi v0.7.0 EMA (JAX CPU). Arithmetic mean of both members' probabilities before Rust decoding. Choose s42 or s137 for ablations. Overlap in seconds (20 ms increments). Set finger_release=true alone to switch to the upstream calibrated key-up preset. Explicit thresholds override that preset.",
+  "checkpoints": ["ensemble", "s42", "s137"],
+  "defaults": {
+    "checkpoint": "ensemble",
+    "overlap": 0.5,
+    "finger_release": false,
+    "decoder": "rust",
+    "onset_threshold": 0.4,
+    "offset_threshold": 0.35,
+    "frame_threshold": 0.2,
+    "pedal_onset_threshold": 0.3,
+    "pedal_offset_threshold": 0.3,
+    "pedal_frame_threshold": 0.3,
+    "min_gap_frames": 3,
+    "velocity_readout": "peak",
+    "pedal_extend_threshold": 0.6,
+    "offset_confirm_frame_threshold": 0.4,
+    "offset_confirm_frames": 3
+  }
+}

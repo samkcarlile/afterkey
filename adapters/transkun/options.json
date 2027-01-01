@@ -1,0 +1,12 @@
+{
+  "description": "Transkun V2 on CPU. noext (augmented, key releases), aug (sustained), base (sustained, no augmentation). segment and hop in seconds. Experimental positive interval_bias encourages extra notes.",
+  "checkpoints": ["noext", "aug", "base"],
+  "defaults": {
+    "checkpoint": "noext",
+    "segment": 16,
+    "hop": 8,
+    "merge_incomplete": true,
+    "interval_bias": 0,
+    "threads": 6
+  }
+}

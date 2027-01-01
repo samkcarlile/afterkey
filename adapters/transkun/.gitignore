@@ -1,0 +1,5 @@
+/upstream/
+/.venv/
+/.uv-cache/
+/weights/
+/scratch/

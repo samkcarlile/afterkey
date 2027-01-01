@@ -1,0 +1,5 @@
+.venv/
+upstream/
+weights/
+__pycache__/
+.cache/

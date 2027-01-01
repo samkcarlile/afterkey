@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export MPLCONFIGDIR="$PWD/.lab/mpl" UV_CACHE_DIR="$PWD/.uv-cache"
+exec .venv/bin/python -m lab "$@"

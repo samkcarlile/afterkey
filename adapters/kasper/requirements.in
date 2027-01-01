@@ -1,0 +1,10 @@
+jax
+equinox
+matplotlib
+orbax-checkpoint
+optax
+einops
+mido
+mir_eval
+scipy
+soundfile
