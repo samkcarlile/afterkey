@@ -1,0 +1,85 @@
+import Foundation
+import Testing
+@testable import AfterkeyKit
+
+@Test func restoresDerivedFilesAndPreservesVersion() throws {
+    let root = URL.temporaryDirectory.appending(path: identifier())
+    defer { try? FileManager.default.removeItem(at: root) }
+    let media = Media(ffmpeg: URL(filePath: ProcessInfo.processInfo.environment["AFTERKEY_FFMPEG"] ?? "/opt/homebrew/bin/ffmpeg"),
+                      samples: root)
+    let library = try Library(root: root, media: media)
+    let source = root.appending(path: "test.wav")
+    try media.render([], duration: 1, to: source)
+    let row = try library.ingest(source)
+    let folder = try library.folder(row.id)
+    let input = folder.appending(path: "input.wav")
+    let listening = folder.appending(path: "original.wav")
+    let bytes = try Data(contentsOf: input)
+    try FileManager.default.removeItem(at: input)
+    try Data("broken".utf8).write(to: listening)
+    #expect(try library.ingest(source).id == row.id)
+    #expect(try Data(contentsOf: input) == bytes)
+    let version = Version(clip: row.id, result: identifier())
+    let midi = try Media.midi([])
+    let result = Transcript(version: version, engine: "test", created: Date(), notes: [],
+                            midiSHA256: checksum(midi))
+    try library.publish(result, midi: midi)
+    #expect(!library.audioAvailable(version))
+    let path = try library.destination(version)
+    let metadata = path.appending(path: "result.json")
+    let originalResult = try Data(contentsOf: metadata)
+    let notes = path.appending(path: "notes.mid")
+    try FileManager.default.removeItem(at: notes)
+    try library.repair(version)
+    #expect(try Data(contentsOf: notes) == midi)
+    #expect(library.audioAvailable(version))
+    let piano = try library.audio(version).piano
+
+    // Same-size PCM damage must not reach inference or playback.
+    for wav in [input, listening, piano] {
+        var damaged = try Data(contentsOf: wav)
+        damaged[damaged.count - 128] ^= 0x7f
+        try damaged.write(to: wav)
+    }
+    #expect(throws: LibraryError.self) { try library.audio(version) }
+    try library.repair(version)
+    #expect(try Data(contentsOf: input) == bytes)
+    #expect(try library.audio(version).piano == piano)
+    #expect(try Data(contentsOf: metadata) == originalResult)
+
+    let stored = folder.appending(path: "source")
+    try Data("damaged".utf8).write(to: stored)
+    try FileManager.default.removeItem(at: input)
+    #expect(throws: LibraryError.self) { try library.canonical(row) }
+    #expect(try library.midi(version) == midi)
+    #expect(try library.ingest(source).id == row.id)
+    #expect(try digest(stored) == row.id)
+    #expect(try Data(contentsOf: metadata) == originalResult)
+    #expect(try library.summaries(row.id).map(\.version) == [version])
+    try Data("bad cache".utf8).write(to: path.appending(path: "summary.json"))
+    #expect(try library.summaries(row.id).first?.noteCount == 0)
+    try Data("damaged".utf8).write(to: metadata)
+    #expect(try library.summaries(row.id).isEmpty)
+    #expect(throws: Error.self) { try library.repair(version) }
+    #expect(try Data(contentsOf: notes) == midi)
+}
+
+@Test func rebuildsRecentForLegacyLibraries() throws {
+    let root = URL.temporaryDirectory.appending(path: identifier())
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = try Library(root: root, media: Media(ffmpeg: root, samples: root))
+    var ids: [String] = []
+    for index in 0..<12 {
+        let row = Recording(id: identifier(), name: "legacy", duration: 1,
+                            created: Date(timeIntervalSince1970: Double(index)))
+        try directory(library.folder(row.id))
+        try save(row, to: library.folder(row.id).appending(path: "recording.json"))
+        ids.insert(row.id, at: 0)
+    }
+    #expect(try library.recent().map(\.id) == Array(ids.prefix(10)))
+    try Data("bad cache".utf8).write(to: root.appending(path: "recent.json"))
+    #expect(try library.recent(limit: 2).map(\.id) == Array(ids.prefix(2)))
+    #expect(try library.recent(limit: 12).map(\.id) == ids)
+    try FileManager.default.removeItem(at: library.folder(ids[0]))
+    #expect(try library.recent().map(\.id) == Array(ids[1...10]))
+}

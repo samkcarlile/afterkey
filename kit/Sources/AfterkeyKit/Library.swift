@@ -12,7 +12,7 @@ func save<T: Encodable>(_ value: T, to url: URL) throws {
     try JSONEncoder().encode(value).write(to: url, options: .atomic)
 }
 
-private func load<T: Decodable>(_ url: URL) throws -> T {
+func load<T: Decodable>(_ url: URL) throws -> T {
     try JSONDecoder().decode(T.self, from: Data(contentsOf: url))
 }
 
@@ -67,31 +67,40 @@ public struct Library: Sendable {
         defer { try? files.removeItem(at: temp) }
         let copy = temp.appending(path: "source")
         try files.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
-        let file = try FileHandle(forReadingFrom: copy)
-        defer { try? file.close() }
-        var digest = SHA256()
-        while let block = try file.read(upToCount: 1024 * 1024) {
-            try Task.checkCancellation()
-            digest.update(data: block)
-        }
-        let id = digest.finalize().map { String(format: "%02x", $0) }.joined()
+        let id = try digest(copy)
         let target = try folder(id)
         if files.fileExists(atPath: target.path) {
-            // Bring a reused take back into the menu's ten most recent rows.
             var row = try recording(id)
-            row.reimported = Date()
-            try save(row, to: target.appending(path: "recording.json"))
-            return row
+            let original = target.appending(path: "source")
+            if !files.fileExists(atPath: original.path) {
+                try files.moveItem(at: copy, to: original)
+            } else if try digest(original) != id {
+                // Preserve damaged bytes separately. Only restore from a verified exact reimport.
+                try files.linkItem(at: original, to: target.appending(path: "source-damaged-\(identifier())"))
+                try install(copy, at: original)
+            }
+            try directory(target.appending(path: "versions"))
+            try restoreListening(row, input: canonical(row))
+            return try includeInRecent {
+                row.reimported = Date()
+                try save(row, to: target.appending(path: "recording.json"))
+                return row
+            }
         }
-        let duration = try media.convert(copy, to: temp.appending(path: "input.wav"),
-                                         listening: temp.appending(path: "original.wav"))
-        let row = Recording(id: id, name: source.lastPathComponent, duration: duration, created: Date())
-        try save(row, to: temp.appending(path: "recording.json"))
+        let input = temp.appending(path: "input.wav")
+        let listening = temp.appending(path: "original.wav")
+        let duration = try media.convert(copy, to: input, listening: listening)
+        try stamp(input)
+        try stamp(listening)
         try directory(temp.appending(path: "versions"))
         try Task.checkCancellation()
-        do { try files.moveItem(at: temp, to: target) }
-        catch where files.fileExists(atPath: target.path) { return try recording(id) }
-        return row
+        return try includeInRecent {
+            if files.fileExists(atPath: target.path) { return try recording(id) }
+            let row = Recording(id: id, name: source.lastPathComponent, duration: duration, created: Date())
+            try save(row, to: temp.appending(path: "recording.json"))
+            try files.moveItem(at: temp, to: target)
+            return row
+        }
     }
 
     public func recording(_ clip: String) throws -> Recording {
@@ -108,24 +117,20 @@ public struct Library: Sendable {
             .sorted { ($0.reimported ?? $0.created) > ($1.reimported ?? $1.created) }
     }
 
-    public func history(_ clip: String) throws -> [Transcript] {
+    func versions(_ clip: String) throws -> [Version] {
         try files.contentsOfDirectory(atPath: folder(clip).appending(path: "versions").path)
-            .filter { !$0.hasPrefix(".") }.compactMap { try? transcript(Version(clip: clip, result: $0)) }
-            .sorted { $0.created > $1.created }
+            .filter { !$0.hasPrefix(".") }.map { Version(clip: clip, result: $0) }
+    }
+
+    public func history(_ clip: String) throws -> [Transcript] {
+        try versions(clip).compactMap { try? transcript($0) }.sorted { $0.created > $1.created }
     }
 
     public func transcript(_ version: Version) throws -> Transcript {
         let result: Transcript = try load(destination(version).appending(path: "result.json"))
         guard result.version == version else { throw LibraryError("Result identity mismatch.") }
+        try result.notes.forEach(Media.validate)
         return result
-    }
-
-    public func audio(_ version: Version) throws -> (original: URL, piano: URL) {
-        let original = try folder(version.clip).appending(path: "original.wav")
-        let piano = try destination(version).appending(path: "piano.wav")
-        guard [original, piano].allSatisfy({ files.isReadableFile(atPath: $0.path) })
-        else { throw LibraryError("Audio unavailable. Retry transcription.") }
-        return (original, piano)
     }
 
     public func midi(_ version: Version, selection: Range<Double>? = nil) throws -> Data {
@@ -134,13 +139,17 @@ public struct Library: Sendable {
                   !selection.isEmpty else { throw LibraryError("Selection outside recording.") }
             return try Media.midi(transcript(version).notes, selection: selection)
         }
-        // Preserve the original bytes across encoder upgrades. A damaged
-        // copy can be reconstructed from the same immutable notes only.
-        let result = try transcript(version)
+        return try midi(transcript(version))
+    }
+
+    func midi(_ result: Transcript) throws -> Data {
+        let path = try destination(result.version).appending(path: "notes.mid")
         if let expected = result.midiSHA256,
-           let data = try? Data(contentsOf: destination(version).appending(path: "notes.mid")),
-           checksum(data) == expected { return data }
-        return try Media.midi(result.notes)
+           let data = try? Data(contentsOf: path), checksum(data) == expected { return data }
+        let regenerated = try Media.midi(result.notes)
+        // Export remains available even when the library is read-only.
+        try? regenerated.write(to: path, options: .atomic)
+        return regenerated
     }
 
     func snapshotURL(_ id: String) throws -> URL { try root.appending(path: "jobs/\(checked(id)).json") }

@@ -44,15 +44,17 @@ public struct Media: Sendable {
             throw LibraryError("FFmpeg could not import audio. Check the file, selected range and destination.")
         }
         let frames = Int(input.length)
-        if let listening {
-            try Self.levelMatch(frames: frames, to: listening) { offset, buffer in
-                if offset == 0 { input.framePosition = 0 }
-                let count = buffer.frameLength
-                try input.read(into: buffer, frameCount: count)
-                guard buffer.frameLength == count else { throw LibraryError("Incomplete audio read.") }
-            }
-        }
+        if let listening { try Self.listen(input, to: listening) }
         return Double(frames) / Double(Self.rate)
+    }
+
+    static func listen(_ input: AVAudioFile, to destination: URL) throws {
+        try levelMatch(frames: Int(input.length), to: destination) { offset, buffer in
+            if offset == 0 { input.framePosition = 0 }
+            let count = buffer.frameLength
+            try input.read(into: buffer, frameCount: count)
+            guard buffer.frameLength == count else { throw LibraryError("Incomplete audio read.") }
+        }
     }
 
     static func validate(_ note: PianoNote) throws {
