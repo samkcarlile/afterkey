@@ -117,14 +117,22 @@ with tempfile.TemporaryDirectory() as folder:
     # samples nor models. Repair should still report A as exportable.
     piano = library / "recordings" / clip / "versions" / a / "piano.wav"
     piano.write_bytes(b"broken")
-    warning = run("repair", clip, a, AFTERKEY_ROOT=str(tmp))[-1]
-    assert warning["stage"] == "done" and warning["message"]
+    warning = run("repair", clip, a, success=False, AFTERKEY_ROOT=str(tmp))[-1]
+    assert warning["stage"] == "partial"
+    assert run("status", warning["id"])[0]["stage"] == "partial"
+    retry = run("retry", warning["id"], success=False, AFTERKEY_ROOT=str(tmp))[-1]
+    assert retry["stage"] == "partial" and retry["version"] == first["version"]
     assert warning["version"] == first["version"]
     run("export", clip, a, tmp / "whole.mid")
     fixed = run("retry", warning["id"])[-1]
     assert fixed["stage"] == "done" and not fixed.get("message")
     assert fixed["version"] == first["version"]
     assert piano.read_bytes().startswith(b"RIFF")
+    # Transcription commands still succeed when the requested MIDI is available.
+    (piano.parent.parent / b / "piano.wav").unlink()
+    partial = run("submit", clip, AFTERKEY_ROOT=str(tmp))[-1]
+    assert partial["stage"] == "partial" and partial["version"] == restored["version"]
+    assert run("repair", clip, b)[-1]["stage"] == "done"
     assert run("history", clip)[0] == history
     assert run("recover") == [{"resumed": 0}]
     print(

@@ -123,7 +123,7 @@ public actor Scheduler {
 
     public func retry(_ id: String) throws -> String {
         let job = try status(id)
-        guard job.stage == .failed || job.stage == .cancelled || (job.stage == .done && job.message != nil)
+        guard job.stage == .failed || job.stage == .cancelled || job.stage == .partial
         else { throw LibraryError("Retry requires a failed, cancelled or incomplete job.") }
         if let version = job.version { return try repair(version) }
         return try submit(job.clip, refresh: true)
@@ -243,7 +243,7 @@ extension Library {
             item.stage = .done
         } catch {
             if let version = item.version, (try? midi(version)) != nil {
-                item.stage = .done
+                item.stage = .partial
                 item.progress = 1
                 item.message = "Transcription saved. Asset repair incomplete. \(error.localizedDescription)"
             } else {

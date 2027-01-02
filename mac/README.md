@@ -53,7 +53,7 @@ export. Refresh updates its playback availability without changing that pin.
 `JobQueue` imports drops in order and observes each SDK submission as soon
 as it starts. The SDK owns durable jobs, recovery and cancellation.
 **Quit Now** detaches observers. Redrop anything still waiting for import.
-A render warning leaves MIDI available. **Retry render** targets that exact
+A `partial` job leaves MIDI available. **Retry render** targets that exact
 version, including historical versions.
 
 Use `swift test --package-path mac --filter failedRenderExports` for a headless

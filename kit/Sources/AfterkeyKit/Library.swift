@@ -175,7 +175,9 @@ public struct Library: Sendable {
     func persist(_ job: JobSnapshot) throws { try save(job, to: snapshotURL(job.id)) }
 
     public func job(_ id: String) throws -> JobSnapshot {
-        let status: JobSnapshot = try load(snapshotURL(id))
+        var status: JobSnapshot = try load(snapshotURL(id))
+        // Older v1 snapshots encoded incomplete asset repair as done with a warning.
+        if status.stage == .done, status.message != nil { status.stage = .partial }
         guard status.id == id, (0...1).contains(status.progress),
               status.version == nil || status.version?.clip == status.clip else {
             throw LibraryError("Job identity mismatch.")

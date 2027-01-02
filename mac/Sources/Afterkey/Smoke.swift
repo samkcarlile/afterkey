@@ -10,7 +10,7 @@ func smoke(_ args: [String]) async throws {
     let scheduler = try runtime.scheduler(for: library)
     let id = try await scheduler.submit(recording.id)
     for await job in try await scheduler.updates(id) where job.stage.terminal {
-        guard job.stage == .done, job.message == nil, let version = job.version else {
+        guard job.stage == .done, let version = job.version else {
             throw LibraryError(job.message ?? "No complete result")
         }
         _ = try library.audio(version)

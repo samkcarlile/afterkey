@@ -7,8 +7,10 @@ The native menu bar uses `~/Library/Application Support/Afterkey/Native-v1`. Qui
 Keep the original bytes (`source`), recording metadata and every version’s
 `result.json` and `notes.mid`. The content hash identifies the recording.
 Each successful inference publishes a separate version before rendering.
-A job marked `done` with a warning still has a result ID. Export using that
-ID. `retry JOB` on a warning and `repair CLIP RESULT` use those exact notes.
+A `partial` job still has exportable MIDI. Use its result ID for export.
+`retry JOB` on a partial job and `repair CLIP RESULT` use those exact notes.
+The SDK reads older `done` snapshots with warnings as `partial` without
+rewriting them.
 A normal submit prefers the newest compatible engine revision. Only request
 a refresh when a new transcription is wanted.
 

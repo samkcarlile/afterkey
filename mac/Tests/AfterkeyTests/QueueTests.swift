@@ -74,6 +74,7 @@ func failedRenderExportsAndRetriesExactResultWithoutInference() async throws {
     try await waitUntil { !queue.busy }
     let failed = try #require(queue.items.first)
     #expect(failed.failure != nil)
+    #expect(try await client.open().jobs().first?.stage == .partial)
     let row = try #require(queue.visibleRecents.first)
     let version = try #require(row.version)
     #expect(Take(row) == nil)

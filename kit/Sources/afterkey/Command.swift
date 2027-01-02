@@ -121,7 +121,9 @@ enum Command {
             default: ids = [try await scheduler.submit(args[1], refresh: command == "refresh")]
             }
             let inputs = command == "run" ? Array(args.dropFirst()) : []
-            if try await !follow(ids, inputs: inputs, scheduler: scheduler, library: library, start: start) {
+            let requiresComplete = ["repair", "retry", "recover"].contains(command)
+            if try await !follow(ids, inputs: inputs, scheduler: scheduler, library: library,
+                                 start: start, requiresComplete: requiresComplete) {
                 exit(1)
             }
         default: throw LibraryError(usage)
@@ -129,7 +131,8 @@ enum Command {
     }
 
     private static func follow(_ ids: [String], inputs: [String], scheduler: Scheduler,
-                               library: Library, start: ContinuousClock.Instant) async throws -> Bool {
+                               library: Library, start: ContinuousClock.Instant,
+                               requiresComplete: Bool) async throws -> Bool {
         try await withThrowingTaskGroup(of: Bool.self) { group in
             var submitted = [String: String]()
             var success = true
@@ -138,7 +141,9 @@ enum Command {
                     let updates = try await scheduler.updates(id)
                     for await job in updates {
                         try await emit(JobEvent(job: job, elapsedMS: elapsed(since: start)))
-                        if job.stage.terminal { return job.stage == .done }
+                        if job.stage.terminal {
+                            return job.stage == .done || (job.stage == .partial && !requiresComplete)
+                        }
                     }
                     return false
                 }

@@ -53,7 +53,15 @@ public struct Transcript: Codable, Sendable {
 public struct JobSnapshot: Codable, Sendable {
     public enum Stage: String, Codable, Sendable {
         case queued, transcribing, rendering, done, failed, cancelled
-        public var terminal: Bool { self == .done || self == .failed || self == .cancelled }
+        /// MIDI is exportable, but one or more derived assets remain incomplete.
+        case partial
+
+        public var terminal: Bool {
+            switch self {
+            case .queued, .transcribing, .rendering: false
+            case .done, .partial, .failed, .cancelled: true
+            }
+        }
     }
 
     public let id, clip, engine: String

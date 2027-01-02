@@ -247,13 +247,11 @@ final class JobQueue {
                     case .transcribing: item.stage = "Transcribing \(Int(job.progress * 100))%"
                     case .rendering: item.stage = "Rendering"
                     case .done:
-                        if let warning = job.message {
-                            item.work = .retry(clip: job.clip, job: job.id)
-                            item.failure = warning
-                        } else {
-                            reusedID = job.reused ? job.clip : nil
-                            items.removeAll { $0 === item }
-                        }
+                        reusedID = job.reused ? job.clip : nil
+                        items.removeAll { $0 === item }
+                    case .partial:
+                        item.work = .retry(clip: job.clip, job: job.id)
+                        item.failure = job.message ?? "MIDI available. Retry asset repair."
                     case .cancelled, .failed:
                         item.work = .retry(clip: job.clip, job: job.id)
                         item.failure = job.message ?? job.stage.rawValue.capitalized

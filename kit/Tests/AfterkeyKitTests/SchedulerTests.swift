@@ -148,7 +148,16 @@ private func terminal(_ scheduler: Scheduler, _ id: String) async throws -> JobS
     async let other = terminal(scheduler, id)
     let partial = try await terminal(scheduler, id)
     let mirror = try await other
-    #expect(partial.stage == .done && partial.message != nil && mirror.message == partial.message)
+    #expect(partial.stage == .partial && mirror.stage == .partial)
+    #expect(try library.job(id).stage == .partial)
+    // Old snapshots remain retryable, and new snapshots need no diagnostic text.
+    var legacy = partial
+    legacy.stage = .done
+    try library.persist(legacy)
+    #expect(try await scheduler.status(id).stage == .partial)
+    var silent = partial
+    silent.message = nil
+    try library.persist(silent)
     let version = try #require(partial.version)
     let midi = try library.midi(version)
     #expect(midi.starts(with: Data("MThd".utf8)))
@@ -161,7 +170,7 @@ private func terminal(_ scheduler: Scheduler, _ id: String) async throws -> JobS
     try directory(samples)
     try FileManager.default.copyItem(at: source, to: samples.appending(path: "60.mp3"))
     let repaired = try await terminal(scheduler, scheduler.retry(id))
-    #expect(repaired.version == version && repaired.reused && repaired.message == nil)
+    #expect(repaired.version == version && repaired.reused && repaired.stage == .done)
     #expect(try library.midi(version) == midi)
     let audio = try library.audio(version)
     try FileManager.default.removeItem(at: audio.piano)
@@ -170,7 +179,7 @@ private func terminal(_ scheduler: Scheduler, _ id: String) async throws -> JobS
     try library.persist(orphan)
     #expect(try await scheduler.recover() == [orphan.id])
     let resumed = try await terminal(scheduler, orphan.id)
-    #expect(resumed.version == version && resumed.message == nil)
+    #expect(resumed.version == version && resumed.stage == .done)
     _ = try library.audio(version)
     let hit = try await terminal(scheduler, scheduler.submit(clip))
     #expect(hit.version == version && hit.reused)

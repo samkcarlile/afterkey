@@ -60,9 +60,13 @@ has its own revision. Bump revisions when changing inference or decoding.
   share one job. Updates interleave during later imports. The CLI waits
   for every job and exits nonzero for any failed input, failed job or
   cancellation. Build diagnostics go to stderr.
-- `done` provides a deliverable `version`. A `message` warns of incomplete
-  asset repair. Use `retry JOB` or `repair CLIP RESULT` to repair that version
-  without inference. `retry JOB` also restarts failed or cancelled inference.
+- Check the terminal `stage` in events, `status` or `jobs`. Both `done` and
+  `partial` provide a `version` with exportable MIDI. Only `done` confirms
+  complete asset generation. Treat `message` as diagnostic text.
+- `run`, `submit` and `refresh` accept `partial` as transcription success.
+  `repair`, `retry` and `recover` exit nonzero if any job remains `partial`.
+  Use `retry JOB` or `repair CLIP RESULT` to repair that version without
+  inference. `retry JOB` also restarts failed or cancelled inference.
 - One scheduler holds a writer lease per library. From another shell, use
   `jobs`, `status JOB` or `cancel JOB`. Cancellation is cooperative. A saved
   transcription survives cancellation during rendering. After a crash,
