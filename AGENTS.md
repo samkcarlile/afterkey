@@ -2,6 +2,10 @@
 
 Use the root shell wrappers. They resolve paths relative to this checkout. Never upload recordings or raw predictions, commit private paths or run network services on public interfaces. See README for setup. The local machine is Apple Silicon. The two adapter Python environments are intentionally distinct from each other and the API. Avoid changing the ignored upstream trees. Keep a record of experiments in EXPERIMENTS.md, with private work in .lab instead.
 
+## Commit as you work
+
+Make small, focused local commits as each coherent change passes its relevant checks. Include related tests and documentation in the same commit. Review the staged diff before committing, keep unrelated user changes out, and avoid saving an entire migration for one final commit. Push or publish only when explicitly requested.
+
 ## Fast loop
 
 ```bash
