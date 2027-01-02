@@ -1,5 +1,24 @@
 # Experiment log
 
+## 2027-01-01 · Native release rehearsal
+
+Ran `./mac/release 0.2.0` locally at `4d7ecc1` (build 60). The 16 release
+checks, 31 Rust tests, 9 SDK tests, CLI smoke, two-AAC recovery test and
+44 Mac tests passed in a logged-in session. The recovery fixture now waits
+for the original scheduler to release its writer lease. The restricted
+sandbox could not run automatic Core ML reliably.
+
+The ad hoc app was 69.24 MiB, compressed image 48.18 MiB and corresponding
+FFmpeg source ZIP 10.58 MiB. Both the relocated app and a copy from the
+read-only image processed the bundled middle C offline in 4.08 s and
+reopened in 0.05 s. MIDI, WAVs, reuse, signature and checksums passed.
+Changing one sample in a disposable copy broke signature verification.
+The package check rejected a mismatched build. An isolated rebuild from
+the FFmpeg source kit produced the same unsigned executable hash.
+
+Developer ID, notary responses, stapling, Gatekeeper and GitHub commands
+were simulated. No submissions, tags, uploads or clean-Mac tests.
+
 ## 2027-01-01 · Recent list scrolling
 
 Tested release revision `e49dd77` in an isolated copy on a 120 Hz display.
