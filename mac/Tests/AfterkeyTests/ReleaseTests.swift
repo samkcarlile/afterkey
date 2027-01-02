@@ -13,9 +13,11 @@ func releaseConversion() async throws {
     let copy = root.appending(path: "Copy/Renamed.m4a")
 
     // Limit the first client's lifetime, including its library writer lease.
+    weak var writer: Scheduler?
     func convert() async throws -> Recent {
         let client = Client(store: store, runtime: testRuntime)
         try await client.verify()
+        writer = try await client.writer()
         let queue = JobQueue(client: client)
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
@@ -47,6 +49,9 @@ func releaseConversion() async throws {
         return study
     }
     let study = try await convert()
+    // Terminal updates can precede the end of asynchronous engine cleanup.
+    for _ in 0..<100 where writer != nil { try await Task.sleep(for: .milliseconds(50)) }
+    try #require(writer == nil)
     let clip = study.id
     let result = try #require(study.result)
     let next = Client(store: store, runtime: testRuntime)
@@ -57,6 +62,8 @@ func releaseConversion() async throws {
     reopened.start()
     reopened.enqueue([copy])
     await reopened.finish()
+    try #require(reopened.error == nil)
+    #expect(reopened.items.compactMap(\.failure).isEmpty)
     #expect(reopened.items.isEmpty && reopened.reusedID == clip)
     #expect(reopened.recents.count == 2)
     #expect(reopened.recents.first { $0.id == clip }?.result?.id == result.id)

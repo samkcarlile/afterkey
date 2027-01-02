@@ -1,0 +1,21 @@
+#!/bin/bash
+# Exercise the checkout with synthetic fixtures before assembling the release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+unset AFTERKEY_LIBRARY AFTERKEY_RELEASE_FIXTURE AFTERKEY_DELIVERY_FIXTURE AFTERKEY_ENGINE_TARGET
+unset AFTERKEY_PANEL_PERF AFTERKEY_PERF AFTERKEY_LONG_PERF
+export CARGO_NET_OFFLINE=true
+export AFTERKEY_FFMPEG="$(command -v ffmpeg)"
+./afterkey build-engine --test
+./afterkey test
+./afterkey smoke
+fixture=$(mktemp -d)
+trap 'rm -rf "$fixture"' EXIT
+mkdir "$fixture/A" "$fixture/B" "$fixture/Copy"
+for pair in A:49 B:24; do
+    ffmpeg -loglevel error -ss "${pair#*:}" -t 6 -i .lab/suite/fluid-room.m4a "$fixture/${pair%:*}/Study.m4a"
+done
+cp "$fixture/A/Study.m4a" "$fixture/Copy/Renamed.m4a"
+echo broken > "$fixture/Bad.m4a"
+AFTERKEY_RELEASE_FIXTURE="$fixture" swift test --package-path mac --filter releaseConversion
+AFTERKEY_DELIVERY_FIXTURE="$fixture" swift test --package-path mac
