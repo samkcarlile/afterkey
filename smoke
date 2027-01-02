@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 .venv/bin/ruff check lab tests
 .venv/bin/ruff format --check lab tests
 (cd web && bun run check && bun test && bun run build)
+./afterkey test
 if [[ "${1:-}" == --models ]]; then
   ./piano bench --condition salamander.wav --start 43 --end 49 --label smoke --refresh
 fi

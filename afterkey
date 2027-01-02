@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")" && pwd -P)
+export AFTERKEY_ROOT="$root"
+export AFTERKEY_FFMPEG="${AFTERKEY_FFMPEG:-$(command -v ffmpeg || true)}"
+export CLANG_MODULE_CACHE_PATH="$root/kit/.build/module-cache"
+export SWIFTPM_MODULECACHE_OVERRIDE="$CLANG_MODULE_CACHE_PATH"
+case "${1:-}" in
+    prepare) exec "$root/kit/prepare" ;;
+    build-engine) shift; exec "$root/kit/build-engine" "$@" ;;
+    test) shift; exec swift test --disable-sandbox --package-path "$root/kit" "$@" ;;
+esac
+swift build --disable-sandbox --package-path "$root/kit" --product afterkey >&2
+if [[ ${1:-} == smoke ]]; then
+    cd "$root"
+    if [[ ! -s .lab/suite/salamander.wav ]]; then PIANO_LAB_DATA="$root/.lab" ./piano fixtures; fi
+    exec .venv/bin/python kit/smoke.py
+fi
+exec "$root/kit/.build/debug/afterkey" "$@"
