@@ -22,5 +22,8 @@
 - [ ] Benchmark cold and warm Recent refreshes above 4,096 recordings before considering a persistent index. Verify freshness after CLI and workbench writes.
 - [ ] If clean-launch verification fails again, capture startup timing and service readiness without logging recording names, paths or predictions.
 
+## Release blockers
+- [ ] Update bundled FFmpeg from 7.1.1 to the latest 7.1 maintenance release (7.1.6 as of January 2027) before distribution. Review applicable [security fixes](https://ffmpeg.org/security.html), refresh verified source pins, checksums, build inputs and corresponding-source/license artifacts. Verify WAV/AAC/MP3 imports, exact MIDI regression parity (review any audio differences), and rerun the isolated local DMG build and offline acceptance checks. See [FFmpeg packaging](../mac/ffmpeg.md) and [release runbook](../mac/Beta.md).
+
 ## Maintenance
 - [ ] Audit the 5.5 GB local checkout and reclaim space where practical. Check for shared files before estimating savings from Python caches and Swift build artifacts. Preserve recordings, annotations, experiment results, model weights and the separate Python environments. Document safe cleanup steps, measure actual space recovered and verify the Mac build and both models afterward.
