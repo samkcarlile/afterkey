@@ -177,3 +177,30 @@ private func terminal(_ scheduler: Scheduler, _ id: String) async throws -> JobS
     #expect(try library.history(clip).count == 2)
     #expect(engine.calls.withLock { $0 } == 1)
 }
+
+@Test func refreshDoesNotJoinAnAlreadyPublishedOrphan() async throws {
+    let root = URL.temporaryDirectory.appending(path: identifier())
+    defer { try? FileManager.default.removeItem(at: root) }
+    let runtime = Runtime(checkout: checkout, ffmpeg: URL(filePath: ProcessInfo.processInfo.environment["AFTERKEY_FFMPEG"] ?? "/opt/homebrew/bin/ffmpeg"))
+    let library = try runtime.open(root)
+    let clip = try library.ingest(runtime.samples.appending(path: "60.mp3")).id
+    try FileManager.default.removeItem(at: library.folder(clip).appending(path: "versions"))
+    #expect(try library.summaries(clip).isEmpty)
+    let orphan = JobSnapshot(id: identifier(), clip: clip, engine: "test", created: Date(), stage: .transcribing)
+    try library.persist(orphan)
+    let saved = Version(clip: clip, result: orphan.id)
+    let midi = try Media.midi([])
+    try library.publish(Transcript(version: saved, engine: "test", created: Date(), notes: [],
+                                   midiSHA256: checksum(midi)), midi: midi)
+    let engine = CountingEngine()
+    let scheduler = try Scheduler(library: library, engine: engine, revision: "test")
+    let fresh = try await terminal(scheduler, scheduler.submit(clip, refresh: true))
+    #expect(fresh.stage == .done && fresh.version != saved)
+    let recovered = try await terminal(scheduler, scheduler.repair(saved))
+    #expect(recovered.id == orphan.id && recovered.version == saved)
+    #expect(engine.calls.withLock { $0 } == 1)
+    var invalid = orphan
+    invalid.version = Version(clip: identifier(), result: orphan.id)
+    try library.persist(invalid)
+    #expect(throws: LibraryError.self) { try library.job(orphan.id) }
+}

@@ -68,6 +68,7 @@ public actor Scheduler {
         if version.clip == job.clip, (try? library.transcript(version)) != nil {
             // Publication wins even if interrupted before persisting .rendering.
             job.version = version
+            job.reused = true
         } else if job.version != nil || job.engine != revision {
             job.stage = .failed
             job.message = job.version == nil ? "Engine changed. Retry with the installed version."
@@ -93,7 +94,9 @@ public actor Scheduler {
             return active.id
         }
         if let pending = try pendingJobs().first(where: {
-            $0.clip == clip && !$0.reused && $0.engine == revision && $0.version == nil
+            guard $0.clip == clip, !$0.reused, $0.engine == revision, $0.version == nil else { return false }
+            let version = Version(clip: clip, result: $0.id)
+            return (try? library.transcript(version)) == nil
         }) {
             let id = try resume(pending)
             if try !status(id).stage.terminal { return id }
@@ -239,10 +242,10 @@ extension Library {
             item.progress = 1
             item.stage = .done
         } catch {
-            if let version = item.version, (try? transcript(version)) != nil {
+            if let version = item.version, (try? midi(version)) != nil {
                 item.stage = .done
                 item.progress = 1
-                item.message = "Transcription saved. Playback repair incomplete. \(error.localizedDescription)"
+                item.message = "Transcription saved. Asset repair incomplete. \(error.localizedDescription)"
             } else {
                 item.stage = error is CancellationError || Task.isCancelled ? .cancelled : .failed
                 item.message = error.localizedDescription

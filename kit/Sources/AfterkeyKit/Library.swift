@@ -118,8 +118,14 @@ public struct Library: Sendable {
     }
 
     func versions(_ clip: String) throws -> [Version] {
-        try files.contentsOfDirectory(atPath: folder(clip).appending(path: "versions").path)
-            .filter { !$0.hasPrefix(".") }.map { Version(clip: clip, result: $0) }
+        let directory = try folder(clip).appending(path: "versions")
+        do {
+            return try files.contentsOfDirectory(atPath: directory.path)
+                .filter { !$0.hasPrefix(".") }.map { Version(clip: clip, result: $0) }
+        } catch CocoaError.fileReadNoSuchFile {
+            _ = try recording(clip)
+            return []
+        }
     }
 
     public func history(_ clip: String) throws -> [Transcript] {
@@ -142,13 +148,27 @@ public struct Library: Sendable {
         return try midi(transcript(version))
     }
 
-    func midi(_ result: Transcript) throws -> Data {
+    func midi(_ result: Transcript, restoring: Bool = false) throws -> Data {
         let path = try destination(result.version).appending(path: "notes.mid")
-        if let expected = result.midiSHA256,
-           let data = try? Data(contentsOf: path), checksum(data) == expected { return data }
+        let existing: Data?
+        do { existing = try Data(contentsOf: path) }
+        catch CocoaError.fileReadNoSuchFile { existing = nil }
+        catch {
+            // Never replace unreadable bytes on the assumption that they are damaged.
+            if restoring { throw error }
+            existing = nil
+        }
+        if let existing, checksum(existing) == result.midiSHA256 { return existing }
         let regenerated = try Media.midi(result.notes)
-        // Export remains available even when the library is read-only.
-        try? regenerated.write(to: path, options: .atomic)
+        if let expected = result.midiSHA256, checksum(regenerated) != expected {
+            throw LibraryError("Saved notes cannot reproduce this MIDI. Restore the version from backup.")
+        }
+        if restoring {
+            guard result.midiSHA256 != nil || existing == nil || existing == regenerated else {
+                throw LibraryError("Unverified MIDI differs from saved notes. Check the version backup.")
+            }
+            if existing != regenerated { try regenerated.write(to: path, options: .atomic) }
+        }
         return regenerated
     }
 
@@ -157,7 +177,10 @@ public struct Library: Sendable {
 
     public func job(_ id: String) throws -> JobSnapshot {
         let status: JobSnapshot = try load(snapshotURL(id))
-        guard status.id == id, (0...1).contains(status.progress) else { throw LibraryError("Job identity mismatch.") }
+        guard status.id == id, (0...1).contains(status.progress),
+              status.version == nil || status.version?.clip == status.clip else {
+            throw LibraryError("Job identity mismatch.")
+        }
         return status
     }
 

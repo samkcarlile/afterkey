@@ -23,7 +23,9 @@ extension Library {
         try midi.write(to: temp.appending(path: "notes.mid"))
         try save(transcript, to: temp.appending(path: "result.json"))
         try Task.checkCancellation()
-        try files.moveItem(at: temp, to: destination(transcript.version))
+        let target = try destination(transcript.version)
+        try directory(target.deletingLastPathComponent())
+        try files.moveItem(at: temp, to: target)
     }
 
     // Legacy WAVs have no digest. Validate PCM format and frame count in either case.
@@ -91,8 +93,10 @@ extension Library {
     func repair(_ version: Version) throws {
         let row = try recording(version.clip)
         let result = try transcript(version)
-        _ = try midi(result)
-        try restoreListening(row, input: canonical(row))
+        _ = try midi(result, restoring: true)
+        // Neither audio track depends on the other. Restore both when possible.
+        let original = Result { try restoreListening(row, input: canonical(row)) }
+        try Task.checkCancellation()
         let piano = try destination(version).appending(path: "piano.wav")
         if !valid(piano, row) {
             let temp = try stage()
@@ -101,6 +105,7 @@ extension Library {
             try media.render(result.notes, duration: row.duration, to: wav)
             try replace(piano, with: wav)
         }
+        try original.get()
     }
 
     /// Lightweight availability for Recent. Verify full checksums on playback/repair.

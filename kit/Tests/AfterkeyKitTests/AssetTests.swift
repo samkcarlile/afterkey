@@ -51,6 +51,10 @@ import Testing
     try Data("damaged".utf8).write(to: stored)
     try FileManager.default.removeItem(at: input)
     #expect(throws: LibraryError.self) { try library.canonical(row) }
+    try FileManager.default.removeItem(at: piano)
+    #expect(throws: LibraryError.self) { try library.repair(version) }
+    // The missing input is reported, but both listening tracks are available.
+    _ = try library.audio(version)
     #expect(try library.midi(version) == midi)
     #expect(try library.ingest(source).id == row.id)
     #expect(try digest(stored) == row.id)
@@ -82,4 +86,24 @@ import Testing
     #expect(try library.recent(limit: 12).map(\.id) == ids)
     try FileManager.default.removeItem(at: library.folder(ids[0]))
     #expect(try library.recent().map(\.id) == Array(ids[1...10]))
+}
+
+@Test func midiRecoveryRespectsOriginalBytes() throws {
+    let root = URL.temporaryDirectory.appending(path: identifier())
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = try Library(root: root, media: Media(ffmpeg: root, samples: root))
+    let version = Version(clip: identifier(), result: identifier())
+    let notes = [PianoNote(pitch: 60, start: 0, end: 1, velocity: 80)]
+    let original = try Media.midi(notes)
+    let legacy = Transcript(version: version, engine: "old", created: Date(), notes: [], midiSHA256: nil)
+    try library.publish(legacy, midi: original)
+    let path = try library.destination(version).appending(path: "notes.mid")
+    #expect(throws: LibraryError.self) { try library.midi(legacy, restoring: true) }
+    #expect(try Data(contentsOf: path) == original)
+    let mismatch = Transcript(version: version, engine: "old", created: Date(), notes: [],
+                              midiSHA256: checksum(original))
+    #expect(try library.midi(mismatch) == original)
+    try FileManager.default.removeItem(at: path)
+    #expect(throws: LibraryError.self) { try library.midi(mismatch, restoring: true) }
+    #expect(!FileManager.default.fileExists(atPath: path.path))
 }
