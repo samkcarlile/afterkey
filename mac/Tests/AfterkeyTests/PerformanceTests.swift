@@ -1,3 +1,4 @@
+import AfterkeyKit
 import CryptoKit
 import Foundation
 import Testing
@@ -12,12 +13,12 @@ func syntheticPerformance() async throws {
     try await client.verify()
     let delivery = Delivery(client: client, exports: MIDIExport(store: store))
     for files in [[49], [49], [49], [5, 24, 40]] {
-        let queue = JobQueue(service: client, pending: Pending(store: store))
+        let queue = JobQueue(client: client)
         let urls = files.map { root.appending(path: "\($0).m4a") }
         let start = ContinuousClock.now
         queue.enqueue(urls)
         let first = try #require(queue.items.first)
-        while queue.busy && !queue.recents.contains(where: { $0.id == first.clipID && $0.kasper != nil }) {
+        while queue.busy && !queue.recents.contains(where: { $0.id == first.clipID && $0.result != nil }) {
             try await Task.sleep(for: .milliseconds(5))
         }
         let row = try #require(queue.recents.first { $0.id == first.clipID })
@@ -38,13 +39,13 @@ func syntheticPerformance() async throws {
         }
     }
     for row in try await client.recents() {
-        let result = try #require(row.kasper)
-        let bytes = try await client.midi(clip: row.id, result: result.id)
+        let result = try #require(row.result)
+        let bytes = try await client.midi(Version(clip: row.id, result: result.id))
         print("PERF", row.name, result.noteCount, "notes", bytes.count, "MIDI bytes", SHA256.hash(data: bytes))
     }
-    // Measure only synchronous enqueue. The stub never opens a file.
+    // Measure only synchronous enqueue. The nonexistent inputs fail after timing.
     for n in [100, 500, 1000, 2000] {
-        let queue = JobQueue(service: NoImport())
+        let queue = JobQueue(client: client)
         let urls = (0..<n).map { root.appending(path: "\($0).test") }
         let start = ContinuousClock.now
         queue.enqueue(urls)
@@ -71,6 +72,8 @@ func recentPerformance() async throws {
         ])
         try data.write(to: folder.appending(path: "recording.json"))
         if [100, 500, 1000, 2000].contains(i) {
+            // Synthetic rows bypass ingest and its index update.
+            try? FileManager.default.removeItem(at: store.appending(path: "recent.json"))
             var times: [Duration] = []
             for _ in 0..<7 {
                 let start = ContinuousClock.now
@@ -78,16 +81,9 @@ func recentPerformance() async throws {
                 times.append(start.duration(to: .now))
                 #expect(rows.count == 10 && rows.first?.id == id)
             }
-            print("PERF Recent", i, "median", times.sorted()[3])
+            print("PERF Recent", i, "cold", times[0], "median", times.sorted()[3])
         }
     }
-}
-
-private struct NoImport: RecordingService {
-    func recents() -> [Recent] { [] }
-    func upload(_ url: URL) throws -> String { throw CancellationError() }
-    func submit(_ clip: String) throws -> String { throw CancellationError() }
-    func progress(_ job: String) throws -> Job { throw CancellationError() }
 }
 
 @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERKEY_LONG_PERF"] != nil))
@@ -98,7 +94,7 @@ func longPlaybackPerformance() async throws {
     let client = Client(store: store, runtime: testRuntime)
     for minutes in [1, 5, 10] {
         let start = ContinuousClock.now
-        let id = try await client.upload(root.appending(path: "\(minutes)-min.m4a"))
+        let id = try await client.ingest(root.appending(path: "\(minutes)-min.m4a"))
         print("PERF import", minutes, "min", start.duration(to: .now))
         #expect(try await client.recents().first?.id == id)
     }

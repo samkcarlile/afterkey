@@ -39,7 +39,7 @@ func livePanelPerformance() async throws {
     try #require(path.hasPrefix("/"))
     let store = URL(filePath: path)
     let client = Client(store: store)
-    let queue = JobQueue(service: client)
+    let queue = JobQueue(client: client)
     queue.opened()
     for _ in 0..<200 where queue.recents.isEmpty && queue.error == nil {
         try await Task.sleep(for: .milliseconds(25))

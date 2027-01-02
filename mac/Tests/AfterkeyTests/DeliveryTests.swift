@@ -8,10 +8,10 @@ import Testing
 func keyboardSelectionFollowsClipInsteadOfPositionOrName() {
     let store = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     let delivery = Delivery(client: Client(store: store), exports: MIDIExport(store: store))
-    let result = RecordingResult(id: "shared", noteCount: 0, audioAvailable: false)
-    let a = Recent(id: "a", name: "Study", duration: 6, results: ["kasper": result])
-    let b = Recent(id: "b", name: "Study", duration: 6, results: ["kasper": result])
-    let other = Recent(id: "c", name: "Study", duration: 6, results: ["transkun": result])
+    let result = Recent.Result(id: "shared", noteCount: 0, audioAvailable: false)
+    let a = Recent(id: "a", name: "Study", duration: 6, result: result)
+    let b = Recent(id: "b", name: "Study", duration: 6, result: result)
+    let other = Recent(id: "c", name: "Study", duration: 6, result: nil)
     let rows = [a, other, b]
     #expect(delivery.selected(in: rows)?.id == a.id)
     delivery.moveSelection(by: 1, in: rows)
@@ -39,14 +39,11 @@ func explicitSelectionKeepsTheAuditionedResultWhenANewerVersionFinishes() async 
     let library = try testRuntime.open(store)
     let client = Client(store: store, runtime: testRuntime)
     let delivery = Delivery(client: client, exports: MIDIExport(store: store))
-    let clip = try await client.upload(testRuntime.samples.appending(path: "60.mp3"))
+    let clip = try await client.ingest(testRuntime.samples.appending(path: "60.mp3"))
     let scheduler = try Scheduler(library: library, engine: TwoResults(), revision: "test")
     func next() async throws -> Recent {
         let id = try await scheduler.submit(clip, refresh: true)
-        for _ in 0..<250 {
-            if try await scheduler.status(id).stage.terminal { break }
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        for await _ in try await scheduler.updates(id) {}
         try #require(try await scheduler.status(id).stage == .done)
         return try #require(try await client.recents().first)
     }
@@ -60,8 +57,9 @@ func explicitSelectionKeepsTheAuditionedResultWhenANewerVersionFinishes() async 
     let b = try await next()
     _ = try player.render(frames: 4096)
     #expect(player.isPlaying && notes.first?.pitch == 60)
+    delivery.moveSelection(by: -1, in: [b])
     let selected = try #require(delivery.selected(in: [b]))
-    #expect(selected.kasper?.id == a.kasper?.id)
+    #expect(selected.result?.id == a.result?.id)
     #expect(try await delivery.prepare(selected).data == expected.data)
     #expect(delivery.selected(in: []) == nil)
     delivery.select(b)
@@ -82,7 +80,7 @@ func syntheticNativeToDragPasteboard() async throws {
     try #require(rows.count == 2 && rows.allSatisfy { $0.name == "Study.m4a" })
     var names = Set<String>()
     for row in rows {
-        try #require(row.kasper != nil)
+        try #require(row.result != nil)
         let expected = try Data(contentsOf: root.appending(path: "\(row.id).mid"))
         let url = try await delivery.prepare(row)
         let handle = MIDIHandle(frame: .zero)
@@ -94,9 +92,8 @@ func syntheticNativeToDragPasteboard() async throws {
         let received = try #require((board.readObjects(forClasses: [NSURL.self]) as? [URL])?.first)
         #expect(try Data(contentsOf: received) == expected)
         #expect(try await delivery.prepare(row).url == received)
-        let missing = Recent(id: row.id, name: row.name, duration: row.duration, results: [
-            "kasper": RecordingResult(id: "missing", noteCount: 1, audioAvailable: false)
-        ])
+        let missing = Recent(id: row.id, name: row.name, duration: row.duration, result:
+            Recent.Result(id: "missing", noteCount: 1, audioAvailable: false))
         await #expect(throws: Error.self) { try await delivery.prepare(missing) }
         let edited = Data("External edit".utf8)
         try edited.write(to: received, options: .atomic)

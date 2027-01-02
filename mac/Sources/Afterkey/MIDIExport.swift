@@ -1,3 +1,4 @@
+import AfterkeyKit
 import AppKit
 import CryptoKit
 import UniformTypeIdentifiers
@@ -27,7 +28,7 @@ struct MIDIExport: Sendable {
               data.dropFirst(14).starts(with: "MTrk".utf8),
               data.dropFirst(18).prefix(4).reduce(0, { $0 * 256 + Int($1) }) == data.count - 22,
               data.suffix(3).elementsEqual([0xff, 0x2f, 0]) else {
-            throw ServiceError(message: "MIDI is incomplete or invalid. Retry transcription.")
+            throw LibraryError("MIDI is incomplete or invalid. Retry transcription.")
         }
     }
 
@@ -64,7 +65,7 @@ struct MIDIExport: Sendable {
             toItemAt: destination.deletingLastPathComponent().resolvingSymlinksInPath()
         )
         guard relationship == .other else {
-            throw ServiceError(message: "Choose a destination outside the Afterkey collection.")
+            throw LibraryError("Choose a destination outside the Afterkey collection.")
         }
         try file.data.write(to: destination, options: .atomic)
     }
@@ -84,7 +85,7 @@ struct PreparedMIDI: Sendable {
     fileprivate static func publish(directory: URL, base: String, data: Data) throws -> URL {
         let files = FileManager.default
         guard try directory.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
-            throw ServiceError(message: "Cannot publish MIDI to a symbolic link.")
+            throw LibraryError("Cannot publish MIDI to a symbolic link.")
         }
         let temporary = directory.appending(path: ".\(UUID())")
         var staged = false
@@ -109,6 +110,6 @@ struct PreparedMIDI: Sendable {
             if info.isRegularFile == true, info.isSymbolicLink != true, info.fileSize == data.count,
                try Data(contentsOf: url) == data { return url }
         }
-        throw ServiceError(message: "Too many copies with this name.")
+        throw LibraryError("Too many copies with this name.")
     }
 }

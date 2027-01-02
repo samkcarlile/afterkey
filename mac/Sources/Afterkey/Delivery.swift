@@ -1,3 +1,4 @@
+import AfterkeyKit
 import AppKit
 import Observation
 
@@ -17,8 +18,17 @@ final class Delivery {
     }
 
     func displayed(_ row: Recent) -> Recent {
-        if let pinned, pinned.id == row.id { return pinned }
+        if let pinned, pinned.id == row.id, pinned.version != row.version { return pinned }
         return row
+    }
+
+    // A repaired historical version may no longer be Recent's default.
+    func refreshPinned(in rows: [Recent]) async {
+        guard let version = pinned?.version,
+              let row = rows.first(where: { $0.id == version.clip }), row.version != version else { return }
+        let available = await client.audioAvailable(version)
+        guard !Task.isCancelled, pinned?.version == version else { return }
+        pinned?.result?.audioAvailable = available
     }
 
     private var saving = false
@@ -28,22 +38,23 @@ final class Delivery {
     }
 
     func selected(in rows: [Recent]) -> Recent? {
-        if let selection { return rows.first { $0.id == selection && $0.kasper != nil }.map(displayed) }
-        return rows.first { $0.kasper != nil }
+        if let selection { return rows.first { $0.id == selection && $0.result != nil }.map(displayed) }
+        return rows.first { $0.result != nil }
     }
 
     func moveSelection(by step: Int, in rows: [Recent]) {
-        let ready = rows.filter { $0.kasper != nil }
+        let ready = rows.filter { $0.result != nil }
         guard !ready.isEmpty else { return }
         let current = ready.firstIndex { $0.id == selection } ?? 0
-        select(ready[min(max(current + step, 0), ready.count - 1)])
+        let next = ready[min(max(current + step, 0), ready.count - 1)]
+        if selection != next.id { select(next) }
     }
 
     func prepare(_ row: Recent) async throws -> PreparedMIDI {
-        guard let result = row.kasper else { throw ServiceError(message: "Transcribe this recording first.") }
-        let data = try await client.midi(clip: row.id, result: result.id)
+        guard let version = row.version else { throw LibraryError("Transcribe this recording first.") }
+        let data = try await client.midi(version)
         try Task.checkCancellation()
-        let file = try await exports.prepare(clipID: row.id, resultID: result.id, name: row.name, data: data)
+        let file = try await exports.prepare(clipID: row.id, resultID: version.result, name: row.name, data: data)
         try Task.checkCancellation()
         return file
     }

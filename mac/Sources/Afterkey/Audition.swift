@@ -8,10 +8,10 @@ struct Take: Equatable, Sendable {
     let duration: Double
 
     init?(_ row: Recent) {
-        guard let kasper = row.kasper, kasper.audioAvailable, kasper.noteCount > 0,
+        guard let summary = row.result, summary.audioAvailable, summary.noteCount > 0,
               row.duration.isFinite, row.duration > 0 else { return nil }
         clip = row.id
-        result = kasper.id
+        result = summary.id
         duration = row.duration
     }
 }

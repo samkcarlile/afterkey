@@ -26,7 +26,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let store: URL
         do {
             store = try LibraryLocation.resolve(environment: ProcessInfo.processInfo.environment)
-            // Validate ownership before touching any recovery markers.
+            // Validate ownership before starting job recovery.
             _ = try Runtime.current.open(store)
         } catch {
             let alert = NSAlert()
@@ -56,7 +56,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private enum Lifecycle { case running, finishing, stopped }
     private var lifecycle = Lifecycle.running
     private lazy var audition = Audition(client: client)
-    private lazy var queue = JobQueue(service: client, pending: Pending(store: store))
+    private lazy var queue = JobQueue(client: client)
     private lazy var delivery = Delivery(client: client, exports: MIDIExport(store: store))
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -144,7 +144,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             NSApp.activate()
             guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
         }
-        // Keep the main run loop available to the queue until the last poll.
+        // Keep the main run loop available to the queue through the last job update.
         lifecycle = .finishing
         status.stopAcceptingDrops()
         Task {

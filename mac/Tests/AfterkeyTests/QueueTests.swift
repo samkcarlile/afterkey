@@ -1,52 +1,29 @@
+import AfterkeyKit
 import Foundation
+import Synchronization
 import Testing
 @testable import Afterkey
 
-private actor TestService: RecordingService {
-    private(set) var calls: [String] = []
-    private var failRender = true
-    private var processing = true
+private final class NoteEngine: TranscriptionEngine {
+    let calls = Mutex(0)
+    var count: Int { calls.withLock { $0 } }
 
-    func recents() -> [Recent] {
-        [Recent(id: "good", name: "good", duration: 6, results: [
-            "kasper": RecordingResult(id: "result", noteCount: 0, audioAvailable: true)
-        ])]
+    func transcribe(_ wav: URL, progress: @Sendable (Double) -> Void) throws -> [PianoNote] {
+        calls.withLock { $0 += 1 }
+        progress(0.5)
+        return [PianoNote(pitch: 60, start: 0, end: 0.2, velocity: 85)]
     }
+}
 
-    func upload(_ url: URL) throws -> String {
-        let name = url.lastPathComponent
-        calls.append("upload \(name)")
-        if name == "bad" { throw ServiceError(message: "Unable to decode audio") }
-        return name
-    }
-
-    func submit(_ clip: String) -> String {
-        calls.append("submit \(clip)")
-        return clip
-    }
-
-    func progress(_ job: String) throws -> Job {
-        calls.append("poll \(job)")
-        if calls.filter({ $0 == "poll \(job)" }).count == 1 {
-            if job == "interrupted" { throw URLError(.networkConnectionLost) }
-            if job == "expired" { throw JobUnavailable() }
-        }
-        if job == "repair", failRender {
-            failRender = false
-            return Job(status: .error, stage: "error", message: "MIDI available", results: ["kasper": "result"])
-        }
-        if job == "slow", processing {
-            processing = false
-            return Job(status: .running, stage: "processing", message: "Processing", results: [:])
-        }
-        return Job(status: .done, stage: "done", message: "Ready", results: ["kasper": "result"],
-                   cached: job == "new" ? nil : ["kasper": job == "good" || job == "slow"])
-    }
+func queueClient(_ store: URL, runtime: Runtime = testRuntime,
+                 engine: any TranscriptionEngine = NoteEngine()) throws -> Client {
+    let scheduler = try Scheduler(library: runtime.open(store), engine: engine, revision: runtime.revision)
+    return Client(store: store, runtime: runtime, scheduler: scheduler)
 }
 
 @MainActor
 private func waitUntil(_ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
+    let deadline = ContinuousClock.now + .seconds(10)
     while !condition() {
         try #require(ContinuousClock.now < deadline)
         try await Task.sleep(for: .milliseconds(5))
@@ -55,176 +32,152 @@ private func waitUntil(_ condition: () -> Bool) async throws {
 
 @MainActor @Test
 func batchSkipsDuplicateAndContinuesPastBadInput() async throws {
-    let service = TestService()
-    let queue = JobQueue(service: service)
-    let good = URL(filePath: "/good")
-    queue.enqueue([URL(filePath: "/bad"), good, good])
-    #expect(queue.items.map(\.stage) == ["Queued", "Queued · next"])
+    let store = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: store) }
+    let engine = NoteEngine()
+    let client = try queueClient(store, engine: engine)
+    let queue = JobQueue(client: client)
+    let good = testRuntime.samples.appending(path: "60.mp3")
+    let second = testRuntime.samples.appending(path: "63.mp3")
+    queue.start()
+    queue.enqueue([store.appending(path: "bad"), good, good, second])
+    #expect(queue.items.map(\.stage) == ["Queued", "Queued · next", "Queued · 3"])
     try await waitUntil { !queue.busy }
-    #expect(await service.calls == ["upload bad", "upload good", "submit good", "poll good"])
-    #expect(queue.items.map(\.failure) == ["Unable to decode audio"])
-    #expect(queue.recents.first?.kasper?.noteCount == 0)
-    #expect(queue.reusedID == "good")
-    #expect(queue.unread)
-    queue.run(try #require(queue.recents.first))
+    #expect(queue.items.map(\.name) == ["bad"])
+    #expect(queue.recents.map(\.result?.noteCount) == [1, 1])
     #expect(queue.reusedID == nil)
-    try await waitUntil { !queue.busy }
+    #expect(queue.unread)
     queue.opened()
     #expect(!queue.unread)
     queue.dismiss(try #require(queue.items.first))
-    #expect(queue.items.isEmpty)
+    let row = try #require(queue.recents.first)
+    queue.run(row)
+    queue.run(row)
+    queue.closed()
+    await queue.finish()
+    #expect(queue.reusedID == row.id)
+    #expect(queue.unread && queue.items.isEmpty)
+    #expect(engine.count == 2)
+    #expect(try await client.open().jobs().count == 3)
 }
 
 @MainActor @Test
-func retryUsesImportedClip() async throws {
-    let service = TestService()
-    let queue = JobQueue(service: service)
-    queue.enqueue([URL(filePath: "/repair")])
+func failedRenderExportsAndRetriesExactResultWithoutInference() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let runtime = Runtime(checkout: root, ffmpeg: testRuntime.ffmpeg)
+    let store = root.appending(path: "store")
+    let engine = NoteEngine()
+    let client = try queueClient(store, runtime: runtime, engine: engine)
+    let queue = JobQueue(client: client)
+    queue.enqueue([testRuntime.samples.appending(path: "60.mp3")])
     try await waitUntil { !queue.busy }
     let failed = try #require(queue.items.first)
-    #expect(failed.failure == "MIDI available")
+    #expect(failed.failure != nil)
+    let row = try #require(queue.visibleRecents.first)
+    let version = try #require(row.version)
+    #expect(Take(row) == nil)
+    let delivery = Delivery(client: client, exports: MIDIExport(store: store))
+    delivery.select(row)
+    let midi = try await delivery.prepare(row)
+    #expect(midi.data.starts(with: "MThd".utf8))
+
+    try FileManager.default.createDirectory(at: runtime.samples, withIntermediateDirectories: true)
+    try FileManager.default.copyItem(at: testRuntime.samples.appending(path: "60.mp3"),
+                                     to: runtime.samples.appending(path: "60.mp3"))
     queue.retry(failed)
     try await waitUntil { !queue.busy }
     #expect(queue.items.isEmpty)
-    #expect(await service.calls == [
-        "upload repair", "submit repair", "poll repair", "submit repair", "poll repair"
-    ])
-}
+    let repaired = try #require(delivery.selected(in: queue.visibleRecents))
+    #expect(Take(repaired)?.result == version.result)
+    #expect(try await delivery.prepare(repaired).data == midi.data)
+    #expect(engine.count == 1)
 
-@MainActor @Test
-func redropReplacesPreviousFailure() async throws {
-    let service = TestService()
-    let queue = JobQueue(service: service)
-    let url = URL(filePath: "/repair")
-    queue.enqueue([url])
-    try await waitUntil { !queue.busy }
-    #expect(queue.items.first?.failure == "MIDI available")
-    queue.enqueue([url])
-    #expect(queue.items.count == 1)
-    try await waitUntil { !queue.busy }
+    // A newer version finishing mustn't redirect Retry render to that version.
+    let scheduler = try await client.writer()
+    let next = try await scheduler.submit(row.id, refresh: true)
+    for await _ in try await scheduler.updates(next) {}
+    let library = try await client.open()
+    try FileManager.default.removeItem(at: library.audio(version).piano)
+    queue.repair(row)
+    await queue.finish()
     #expect(queue.items.isEmpty)
+    await delivery.refreshPinned(in: queue.visibleRecents)
+    let pinned = try #require(delivery.selected(in: queue.visibleRecents))
+    #expect(Take(pinned)?.result == version.result)
+    #expect(try library.jobs().last?.version == version)
+    #expect(try library.history(row.id).count == 2)
+    #expect(engine.count == 2)
+    // Replay interruption during that historical repair. Startup should
+    // observe the same job and leave both saved transcriptions intact.
+    let job = try #require(try library.jobs().last)
+    let path = store.appending(path: "jobs/\(job.id).json")
+    var snapshot = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
+    snapshot["stage"] = "rendering"
+    try JSONSerialization.data(withJSONObject: snapshot).write(to: path, options: .atomic)
+    try FileManager.default.removeItem(at: library.audio(version).piano)
+    let restarted = JobQueue(client: client)
+    restarted.start()
+    await restarted.finish()
+    #expect(restarted.items.isEmpty && restarted.error == nil)
+    #expect(try library.job(job.id).stage == .done)
+    #expect(try library.history(row.id).count == 2)
+    #expect(engine.count == 2)
+    _ = try library.audio(version)
+}
+
+private final class WaitingEngine: TranscriptionEngine {
+    let ready = DispatchSemaphore(value: 0)
+    func transcribe(_ wav: URL, progress: @Sendable (Double) -> Void) throws -> [PianoNote] {
+        progress(0.5)
+        _ = ready.wait(timeout: .now() + 10)
+        return []
+    }
 }
 
 @MainActor @Test
-func recentRunsWithoutUploadAcrossDismissal() async throws {
-    let service = TestService()
-    let queue = JobQueue(service: service)
-    let recent = Recent(id: "slow", name: "Slow", duration: 6, results: [:])
-    queue.opened()
-    queue.run(recent)
-    queue.run(recent)
-    try await waitUntil { queue.items.first?.stage == "Processing" }
-    queue.closed()
-    try await waitUntil { !queue.busy }
-    #expect(await service.calls == ["submit slow", "poll slow", "poll slow"])
-    #expect(queue.unread)
-    #expect(queue.reusedID == "slow")
-}
-
-@MainActor @Test
-func stopWaitingPreservesSubmittedJobMarker() async throws {
-    let store = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+func stopWaitingDetachesWithoutCancellingSharedJob() async throws {
+    let store = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: store) }
-    let pending = Pending(store: store)
-    let queue = JobQueue(service: TestService(), pending: pending)
-    queue.enqueue([URL(filePath: "/slow"), URL(filePath: "/later")])
+    let engine = WaitingEngine()
+    let client = try queueClient(store, engine: engine)
+    let queue = JobQueue(client: client)
+    queue.enqueue([testRuntime.samples.appending(path: "60.mp3")])
     let finishing = Task { await queue.finish() }
-    try await waitUntil { queue.finishing && queue.items.first?.stage == "Processing" }
+    try await waitUntil { queue.finishing && queue.items.first?.stage == "Transcribing 45%" }
     queue.stopWaiting()
     await finishing.value
     #expect(!queue.busy)
-    #expect(try await pending.load() == ["slow"])
-    #expect(queue.items.last?.clipID == nil)
+    let job = try #require(try await client.open().jobs().first)
+    #expect(job.stage == .transcribing)
+    engine.ready.signal()
+    let scheduler = try await client.writer()
+    for await _ in try await scheduler.updates(job.id) {}
+    #expect(try await scheduler.status(job.id).stage == .done)
 }
 
 @MainActor @Test
-func fastCompletionWithoutEvidenceDoesNotClaimReuse() async throws {
-    let queue = JobQueue(service: TestService())
-    queue.enqueue([URL(filePath: "/new")])
-    await queue.finish()
-    #expect(queue.items.isEmpty)
-    #expect(queue.reusedID == nil)
-}
-
-@MainActor @Test
-func interruptedPollingResumesTheSameTicketAndHandlesExpiredServiceJobs() async throws {
-    let service = TestService()
-    let queue = JobQueue(service: service)
-    queue.enqueue([URL(filePath: "/interrupted")])
-    try await waitUntil { !queue.busy }
-    let failed = try #require(queue.items.first)
-    queue.retry(failed)
-    try await waitUntil { !queue.busy }
-    #expect(queue.items.isEmpty)
-    #expect(await service.calls == ["upload interrupted", "submit interrupted", "poll interrupted", "poll interrupted"])
-    queue.enqueue([URL(filePath: "/expired")])
-    await queue.finish()
-    #expect(queue.items.isEmpty)
-    #expect(await service.calls.suffix(5) == ["upload expired", "submit expired", "poll expired", "submit expired", "poll expired"])
-}
-
-private actor BatchService: BatchRecordingService {
-    let single = TestService()
-    var batches: [[String]] = []
-    var loads = 0
-    func recents() async -> [Recent] {
-        loads += 1
-        return await single.recents()
-    }
-    func upload(_ url: URL) async throws -> String { try await single.upload(url) }
-    func submit(_ clip: String) async -> String { await single.submit(clip) }
-    func submitBatch(_ clips: [String]) throws -> [String] {
-        batches.append(clips)
-        if clips.contains("legacy") { throw URLError(.badServerResponse) }
-        return clips
-    }
-    func progress(_ job: String) async throws -> Job { try await single.progress(job) }
-}
-
-@MainActor @Test
-func orderedBatchesRecoverIndependentTicketsAndCoalesceRefreshes() async throws {
-    let service = BatchService()
-    let queue = JobQueue(service: service)
-    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-    let urls = ["good", "expired", "good", "interrupted", "legacy", "new", "large"].map { root.appending(path: $0) }
-    for url in urls { try Data(count: url.lastPathComponent == "large" ? 3_000_000 : 1).write(to: url) }
-    queue.enqueue(urls)
-    try await waitUntil { !queue.busy }
-    #expect(await service.batches == [["good", "expired", "interrupted"], ["legacy", "new"]])
-    #expect(await service.loads == 3)
-    let failed = try #require(queue.items.first)
-    #expect(failed.clipID == "interrupted")
-    queue.retry(failed)
-    await queue.finish()
-    #expect(queue.items.isEmpty)
-    let calls = await service.single.calls
-    #expect(calls.filter { $0.hasPrefix("submit") } == ["submit expired", "submit legacy", "submit new", "submit large"])
-    #expect(calls.filter { $0 == "poll interrupted" }.count == 2)
-}
-
-@MainActor @Test
-func interruptedBatchKeepsOnlyUnfinishedMarkers() async throws {
-    let store = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+func retryStartupAfterBusyWriterResumesPendingImport() async throws {
+    let store = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: store) }
-    let service = BatchService()
-    let pending = Pending(store: store)
-    let queue = JobQueue(service: service, pending: pending)
-    try FileManager.default.createDirectory(at: store, withIntermediateDirectories: false)
-    let urls = ["slow", "good", "bad"].map { store.appending(path: $0) }
-    for url in urls { try Data([0]).write(to: url) }
-    queue.enqueue(urls)
-    let finish = Task { await queue.finish() }
-    try await waitUntil { queue.finishing && queue.recents.count == 1 }
-    #expect(queue.items.last?.failure == "Unable to decode audio")
-    #expect(queue.visibleRecents.first?.id == "good")
-    queue.stopWaiting()
-    await finish.value
-    #expect(try await pending.load() == ["slow"])
-    let restarted = JobQueue(service: service, pending: pending)
-    restarted.start()
-    await restarted.finish()
-    #expect(try await pending.load().isEmpty)
-    #expect(restarted.items.isEmpty)
+    let runtime = Runtime(checkout: store, ffmpeg: testRuntime.ffmpeg)
+    let client = Client(store: store, runtime: runtime)
+    let queue = JobQueue(client: client)
+    let library = try await client.open()
+    var writer: Scheduler? = try runtime.scheduler(for: library)
+    let id = try library.ingest(testRuntime.samples.appending(path: "60.mp3")).id
+    let marker = store.appending(path: "afterkey-pending/\(id)")
+    try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: marker)
+    queue.start()
+    try await waitUntil { !queue.busy }
+    #expect(queue.error != nil && writer != nil)
+    writer = nil
+    queue.refresh()
+    await queue.finish()
+    #expect(queue.error == nil)
+    #expect(!FileManager.default.fileExists(atPath: marker.path))
+    #expect(try library.jobs().map(\.clip) == [id])
+    // The intentionally absent engine must be reported for the recovered job.
+    #expect(queue.items.first?.failure != nil)
 }

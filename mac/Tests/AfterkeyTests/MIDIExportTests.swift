@@ -1,3 +1,4 @@
+import AfterkeyKit
 import AppKit
 import Foundation
 import Testing
@@ -53,7 +54,7 @@ struct MIDIExportTests {
                                                 withIntermediateDirectories: true)
         let original = Data([2])
         try original.write(to: canonical)
-        await #expect(throws: ServiceError.self) { try await exporter.save(file) { _ in canonical } }
+        await #expect(throws: LibraryError.self) { try await exporter.save(file) { _ in canonical } }
         #expect(try Data(contentsOf: canonical) == original)
         let destination = root.appending(path: "Saved.mid")
         try original.write(to: destination)
@@ -68,7 +69,7 @@ struct MIDIExportTests {
         }
         #expect(try Data(contentsOf: destination) == midi)
         try midi.dropLast().write(to: url)
-        await #expect(throws: ServiceError.self) {
+        await #expect(throws: LibraryError.self) {
             try await exporter.prepare(clipID: "a", resultID: "1", name: "Idea", data: midi.dropLast())
         }
         try FileManager.default.removeItem(at: url)

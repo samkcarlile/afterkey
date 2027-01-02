@@ -1,3 +1,4 @@
+import AfterkeyKit
 import Foundation
 import Observation
 
@@ -9,19 +10,22 @@ final class QueueItem: Identifiable {
         case file(URL)
         case clipboard(ClipboardAudio)
         case imported(String)
-        case submitted(clip: String, ticket: String)
+        case repair(Version)
+        case retry(clip: String, job: String)
     }
 
     // Only for deduplicating drops within this session. Never persisted.
     fileprivate let url: URL?
     fileprivate var work: Work
+    fileprivate var jobID: String?
     fileprivate(set) var stage = "Queued"
     fileprivate(set) var failure: String?
 
     var clipID: String? {
         switch work {
         case .file, .clipboard: nil
-        case .imported(let clip), .submitted(let clip, _): clip
+        case .imported(let clip), .retry(let clip, _): clip
+        case .repair(let version): version.clip
         }
     }
 
@@ -34,81 +38,65 @@ final class QueueItem: Identifiable {
 
 @MainActor @Observable
 final class JobQueue {
-    private let pending: Pending?
-    private var drain: Task<Void, Never>?
+    private let client: Client
+    private var importer: Task<Void, Never>?
+    private var observers: [String: Task<Void, Never>] = [:]
     private(set) var finishing = false
-    private let service: any RecordingService
+    var busy: Bool { importer != nil || !observers.isEmpty }
     private(set) var items: [QueueItem] = []
     private(set) var recents: [Recent] = []
-    private(set) var busy = false
     private(set) var unread = false
-    private(set) var error: String?
+    private var recoveryError: String?
+    private var loadError: String?
+    var error: String? { recoveryError ?? loadError }
     private(set) var refreshing = false
     var pasteError: String?
     private(set) var reusedID: String?
     private var visible = false
     private var revision = 0
+    private(set) var manualRefresh = 0
     private(set) var recentRevision = 0
 
-    init(service: any RecordingService, pending: Pending? = nil) {
-        self.pending = pending
-        self.service = service
-    }
+    init(client: Client) { self.client = client }
 
     func start() {
-        guard drain == nil, !finishing else { return }
-        busy = true
-        drain = Task {
+        guard !busy, !finishing else { return }
+        importer = Task {
             await reload()
             do {
-                let tickets = try await service.restore()
-                for (clip, ticket) in tickets {
-                    let name = recents.first { $0.id == clip }?.name ?? "Interrupted recording"
-                    items.append(QueueItem(name: name, work: .submitted(clip: clip, ticket: ticket)))
+                let scheduler = try await client.writer()
+                for id in try await scheduler.recover() {
+                    try Task.checkCancellation()
+                    let job = try await scheduler.status(id)
+                    let name = recents.first { $0.id == job.clip }?.name ?? "Interrupted recording"
+                    let item = QueueItem(name: name, work: .imported(job.clip))
+                    items.append(item)
+                    observe(item, scheduler: scheduler, id: id)
                 }
-                for clip in try await pending?.load() ?? [] where tickets[clip] == nil {
-                    if Task.isCancelled { break }
-                    await recover(clip)
-                }
+                recoveryError = nil
             } catch {
-                self.error = "Could not restore interrupted recordings. Check the collection permissions."
+                recoveryError = error.localizedDescription
             }
-            busy = false
-            if !Task.isCancelled { schedule() }
-        }
-    }
-
-    private func recover(_ clip: String) async {
-        let row = recents.first { $0.id == clip }
-        if let result = row?.kasper, result.audioAvailable, !result.isHistorical {
-            do {
-                try await pending?.finish(clip)
-            } catch {
-                let item = QueueItem(name: row?.name ?? "Interrupted recording", work: .imported(clip))
-                item.failure = error.localizedDescription
-                items.append(item)
-            }
-        } else if !items.contains(where: { $0.clipID == clip }) {
-            // The scheduler reconciles older clips outside the recent ten and
-            // coalesces work with any surviving job before inference.
-            items.insert(QueueItem(name: row?.name ?? "Interrupted recording", work: .imported(clip)), at: 0)
+            await submitDrops()
         }
     }
 
     func finish() async {
         finishing = true
-        while busy { await drain?.value }
+        await importer?.value
+        for task in observers.values { await task.value }
     }
 
-    /// Stop observing the worker. Never cancel a shared job or clear its marker.
+    /// Stop observing on explicit Quit Now. The SDK owns durable jobs.
     func stopWaiting() {
         guard finishing else { return }
-        drain?.cancel()
+        importer?.cancel()
+        for task in observers.values { task.cancel() }
     }
 
     var visibleRecents: [Recent] {
         recents.filter { row in
-            row.kasper != nil || !items.contains { $0.clipID == row.id && $0.failure == nil }
+            row.result != nil || !items.contains { $0.clipID == row.id && $0.failure == nil }
         }
     }
 
@@ -125,7 +113,14 @@ final class JobQueue {
     }
 
     func refresh() {
-        Task { await reload() }
+        if recoveryError != nil && !busy {
+            start()
+            return
+        }
+        Task {
+            await reload()
+            manualRefresh += 1
+        }
     }
 
     private func reload() async {
@@ -134,14 +129,14 @@ final class JobQueue {
         refreshing = true
         defer { if current == revision { refreshing = false } }
         do {
-            let rows = try await service.recents()
+            let rows = try await client.recents()
             guard current == revision else { return }
             recents = rows
             recentRevision = current
-            error = nil
+            loadError = nil
         } catch {
             guard current == revision else { return }
-            self.error = error.localizedDescription
+            loadError = error.localizedDescription
         }
     }
 
@@ -163,195 +158,113 @@ final class JobQueue {
         schedule()
     }
 
-    func run(_ recent: Recent) {
+    func run(_ recent: Recent) { schedule(recent, work: .imported(recent.id)) }
+
+    func repair(_ recent: Recent) {
+        guard let version = recent.version else { return }
+        schedule(recent, work: .repair(version))
+    }
+
+    private func schedule(_ recent: Recent, work: QueueItem.Work) {
         guard !finishing, !items.contains(where: { $0.clipID == recent.id && $0.failure == nil }) else { return }
         if reusedID == recent.id { reusedID = nil }
         items.removeAll { $0.clipID == recent.id && $0.failure != nil }
-        items.append(QueueItem(name: recent.name, work: .imported(recent.id)))
+        items.append(QueueItem(name: recent.name, work: work))
         schedule()
     }
 
     func dismiss(_ item: QueueItem) {
         guard item.failure != nil else { return }
         items.removeAll { $0.id == item.id }
-        if let clip = item.clipID { Task { try await pending?.finish(clip) } }
     }
 
     func retry(_ item: QueueItem) {
         guard !finishing, item.failure != nil, items.contains(where: { $0.id == item.id }) else { return }
         items.removeAll { $0.id == item.id }
         item.failure = nil
+        item.jobID = nil
         item.stage = "Queued"
         items.append(item)
         schedule()
     }
 
-    private var inFlight: Set<UUID> = []
-
-    private func updatePositions() {
-        let pending = items.filter { $0.failure == nil }
-        for (index, item) in pending.enumerated() where index > 0 && !inFlight.contains(item.id) {
+    private func schedule() {
+        for (index, item) in items.filter({ $0.failure == nil }).enumerated()
+            where index > 0 && item.stage == "Queued" {
             item.stage = index == 1 ? "Queued · next" : "Queued · \(index + 1)"
         }
+        guard importer == nil else { return }
+        importer = Task { await submitDrops() }
     }
 
-    // Don't hold a short take behind a large upload. File size is a cheap
-    // preflight only.
-    private nonisolated static func smallFile(_ url: URL) async -> Bool {
-        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return false }
-        return size <= 2 * 1024 * 1024
-    }
-
-    private func nextGroup() async -> [QueueItem] {
-        let limit = service is any BatchRecordingService ? 3 : 1
-        let candidates = Array(items.lazy.filter { $0.failure == nil }.prefix(limit))
-        guard candidates.count > 1 else { return candidates }
-        for (index, item) in candidates.enumerated() {
-            let small: Bool
-            switch item.work {
-            case .file(let url): small = await Self.smallFile(url)
-            case .clipboard(let audio): small = audio.byteCount <= 2 * 1024 * 1024
-            case .imported: small = true
-            case .submitted: small = false // Resume polling before further uploads.
-            }
-            if !small { return Array(candidates.prefix(max(1, index))) }
-        }
-        return candidates
-    }
-
-    private func schedule() {
-        updatePositions()
-        guard !busy, items.contains(where: { $0.failure == nil }) else { return }
-        busy = true
-        drain = Task {
-            while !Task.isCancelled {
-                // Snapshot only work already waiting. Never hold a single drop for a timer.
-                let group = await nextGroup()
-                guard !group.isEmpty else { break }
-                inFlight = Set(group.map(\.id))
-                await process(group)
-                inFlight.removeAll()
-                updatePositions()
-            }
-            busy = false
-        }
-    }
-
-    private func process(_ group: [QueueItem]) async {
-        var waiting: [QueueItem] = []
-        var clips: Set<String> = []
-        for item in group {
-            if Task.isCancelled { return }
+    // Import in drop order, observing each submission immediately. The SDK
+    // serializes inference and coalesces matching recordings.
+    private func submitDrops() async {
+        defer { importer = nil }
+        while !Task.isCancelled,
+              let item = items.first(where: { $0.failure == nil && $0.jobID == nil }) {
             do {
-                let clip = try await prepare(item)
-                // A renamed byte copy shares the same publication and marker.
-                if clips.insert(clip).inserted {
-                    waiting.append(item)
-                } else {
-                    items.removeAll { $0 === item }
+                let scheduler = try await client.writer()
+                switch item.work {
+                case .file(let url):
+                    item.stage = "Importing"
+                    item.work = .imported(try await client.ingest(url))
+                case .clipboard(let audio):
+                    item.stage = "Importing"
+                    item.work = .imported(try await audio.ingest(to: client))
+                case .imported, .repair, .retry: break
+                }
+                guard let clip = item.clipID else { throw LibraryError("Import failed.") }
+                if reusedID == clip { reusedID = nil }
+                items.removeAll { $0.clipID == clip && $0.failure != nil }
+                let id: String
+                switch item.work {
+                case .repair(let version): id = try await scheduler.repair(version)
+                case .retry(_, let job): id = try await scheduler.retry(job)
+                default: id = try await scheduler.submit(clip)
+                }
+                if !Task.isCancelled { observe(item, scheduler: scheduler, id: id) }
+            } catch {
+                item.failure = error.localizedDescription
+                if !visible { unread = true }
+            }
+        }
+    }
+
+    private func observe(_ item: QueueItem, scheduler: Scheduler, id: String) {
+        guard observers[id] == nil else {
+            items.removeAll { $0 === item }
+            return
+        }
+        item.jobID = id
+        observers[id] = Task {
+            defer { observers[id] = nil }
+            do {
+                for await job in try await scheduler.updates(id) {
+                    try Task.checkCancellation()
+                    switch job.stage {
+                    case .queued: item.stage = "Queued"
+                    case .transcribing: item.stage = "Transcribing \(Int(job.progress * 100))%"
+                    case .rendering: item.stage = "Rendering"
+                    case .done:
+                        if let warning = job.message {
+                            item.work = .retry(clip: job.clip, job: job.id)
+                            item.failure = warning
+                        } else {
+                            reusedID = job.reused ? job.clip : nil
+                            items.removeAll { $0 === item }
+                        }
+                    case .cancelled, .failed:
+                        item.work = .retry(clip: job.clip, job: job.id)
+                        item.failure = job.message ?? job.stage.rawValue.capitalized
+                    }
                 }
             } catch {
-                if Task.isCancelled { return }
-                fail(item, error)
+                item.failure = error.localizedDescription
             }
-        }
-        let fresh = waiting.filter { if case .imported = $0.work { true } else { false } }
-        let ids = fresh.compactMap(\.clipID)
-        // Single-job clients or a rejected member fall back to independent submits.
-        if ids.count > 1, let batch = service as? any BatchRecordingService,
-           !Task.isCancelled, let tickets = try? await batch.submitBatch(ids), tickets.count == ids.count {
-            for (item, ticket) in zip(fresh, tickets) {
-                if let id = item.clipID { item.work = .submitted(clip: id, ticket: ticket) }
-            }
-        }
-        var replaced: Set<UUID> = []
-        var changed = waiting.count < group.count
-        repeat {
-            var running: [QueueItem] = []
-            for item in waiting {
-                if Task.isCancelled { return }
-                do {
-                    if try await poll(item, replaced: &replaced) {
-                        if let clip = item.clipID { try await pending?.finish(clip) }
-                        items.removeAll { $0 === item }
-                    } else {
-                        running.append(item)
-                    }
-                } catch {
-                    if Task.isCancelled { return }
-                    fail(item, error)
-                }
-            }
-            // Publish hits promptly, with one refresh per completion wave.
-            if changed || running.count < waiting.count {
-                updatePositions()
-                if !visible { unread = true }
-                await reload()
-                changed = false
-            }
-            waiting = running
-            if !waiting.isEmpty { try? await Task.sleep(for: .milliseconds(400)) }
-        } while !waiting.isEmpty && !Task.isCancelled
-    }
-
-    private func fail(_ item: QueueItem, _ error: Error) {
-        item.failure = error.localizedDescription
-        item.stage = "Failed"
-    }
-
-    private func prepare(_ item: QueueItem) async throws -> String {
-        switch item.work {
-        case .file(let url):
-            item.stage = "Importing"
-            item.work = .imported(try await service.upload(url))
-        case .clipboard(let recording):
-            item.stage = "Importing"
-            item.work = .imported(try await recording.upload(to: service))
-        case .imported, .submitted:
-            break
-        }
-        guard let clip = item.clipID else { throw ServiceError(message: "Import failed.") }
-        if reusedID == clip { reusedID = nil }
-        items.removeAll { $0.clipID == clip && $0.failure != nil }
-        item.stage = "Queued"
-        // Persist clip identity before submitting a job.
-        // On relaunch the scheduler resumes unfinished work by clip.
-        try await pending?.begin(clip)
-        return clip
-    }
-
-    private func poll(_ item: QueueItem, replaced: inout Set<UUID>) async throws -> Bool {
-        guard let clip = item.clipID else { throw ServiceError(message: "Import failed.") }
-        while true {
-            try Task.checkCancellation()
-            guard case .submitted(_, let ticket) = item.work else {
-                item.work = .submitted(clip: clip, ticket: try await service.submit(clip))
-                continue
-            }
-            let job: Job
-            do {
-                job = try await service.progress(ticket)
-            } catch is JobUnavailable {
-                item.work = .imported(clip)
-                guard replaced.insert(item.id).inserted else { throw JobUnavailable() }
-                continue
-            }
-            switch job.status {
-            case .running:
-                item.stage = job.stage.capitalized
-                return false
-            case .done:
-                guard job.results["kasper"] != nil else {
-                    item.work = .imported(clip)
-                    throw ServiceError(message: "Missing Kasper result.")
-                }
-                reusedID = job.cached?["kasper"] == true ? clip : nil
-                return true
-            case .error:
-                item.work = .imported(clip)
-                try await pending?.finish(clip)
-                throw ServiceError(message: job.message)
-            }
+            guard !Task.isCancelled else { return }
+            if !visible { unread = true }
+            await reload()
         }
     }
 }

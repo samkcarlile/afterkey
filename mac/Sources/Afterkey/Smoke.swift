@@ -9,17 +9,16 @@ func smoke(_ args: [String]) async throws {
     let recording = try library.ingest(URL(filePath: args[2]))
     let scheduler = try runtime.scheduler(for: library)
     let id = try await scheduler.submit(recording.id)
-    while true {
-        let job = try await scheduler.status(id)
-        if job.stage.terminal {
-            guard let version = job.version else { throw LibraryError(job.message ?? "No result") }
-            _ = try library.audio(version)
-            let midi = try library.midi(version)
-            guard midi.starts(with: "MThd".utf8) else { throw LibraryError("Invalid MIDI") }
-            let data = try JSONEncoder().encode(library.transcript(version))
-            print(String(decoding: data, as: UTF8.self))
-            return
+    for await job in try await scheduler.updates(id) where job.stage.terminal {
+        guard job.stage == .done, job.message == nil, let version = job.version else {
+            throw LibraryError(job.message ?? "No complete result")
         }
-        try await Task.sleep(for: .milliseconds(100))
+        _ = try library.audio(version)
+        let midi = try library.midi(version)
+        guard midi.starts(with: "MThd".utf8) else { throw LibraryError("Invalid MIDI") }
+        let data = try JSONEncoder().encode(library.transcript(version))
+        print(String(decoding: data, as: UTF8.self))
+        return
     }
+    throw LibraryError("Job observation ended before completion.")
 }

@@ -135,7 +135,7 @@ struct Panel: View {
                         ForEach(recent) { row in
                             RecordingRow(latest: row, queue: queue, audition: audition, delivery: delivery,
                                          selected: delivery.selected(in: recent)?.id == row.id)
-                                .id(delivery.displayed(row).kasper?.id)
+                                .id(delivery.displayed(row).result?.id)
                                 .id(row.id)
                             Divider()
                         }
@@ -172,6 +172,7 @@ struct Panel: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.17), value: pending.map(\.id))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.17), value: recent.map(\.id))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.17), value: audition.take)
+        .task(id: queue.recentRevision) { await delivery.refreshPinned(in: recent) }
         .onChange(of: delivery.selected(in: recent).flatMap(Take.init)) { _, selected in
             if audition.take != selected { audition.expand(nil) }
         }
@@ -229,7 +230,7 @@ private struct RecordingRow: View {
 
     private var header: some View {
         HStack {
-            if row.kasper != nil {
+            if row.result != nil {
                 Button {
                     delivery.select(row)
                     audition.expand(expanded ? nil : Take(row))
@@ -248,7 +249,7 @@ private struct RecordingRow: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityHint(Take(row) == nil ? "Select recording" :
                         (expanded ? "Collapse playback" : "Expand playback"))
-                if let file, file.resultID == row.kasper?.id {
+                if let file, file.resultID == row.result?.id {
                     MIDIDrag(file: file, beforeDrag: audition.pause) {
                         self.file = nil
                         failure = "Copy missing. Refresh to restore."
@@ -259,7 +260,7 @@ private struct RecordingRow: View {
                     ProgressView().controlSize(.small).accessibilityLabel("Preparing MIDI")
                 }
                 Menu {
-                    if latest.kasper?.id != row.kasper?.id {
+                    if latest.result?.id != row.result?.id {
                         Button("Select latest version") {
                             delivery.select(latest)
                             audition.expand(Take(latest))
@@ -268,12 +269,16 @@ private struct RecordingRow: View {
                     }
                     Button("Save As…") { delivery.save(row) }
                     Button("Reveal MIDI in Finder") { delivery.reveal(row) }
-                    if row.kasper?.isHistorical == true {
+                    if row.result?.isHistorical == true {
                         Divider()
                         Button("Transcribe with current defaults") { queue.run(row) }
-                    } else if row.kasper?.audioAvailable == false {
+                    }
+                    if row.result?.audioAvailable == false || (expanded && audition.failure != nil) {
                         Divider()
-                        Button("Retry render") { queue.run(row) }
+                        Button("Retry render") {
+                            if expanded { audition.expand(nil) }
+                            queue.repair(row)
+                        }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.title3)
@@ -288,8 +293,8 @@ private struct RecordingRow: View {
         .padding(4)
         .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: .rect(cornerRadius: 6))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
-        .task(id: queue.recentRevision) {
-            guard row.kasper != nil else { return }
+        .task(id: queue.manualRefresh) {
+            guard row.result != nil else { return }
             file = nil
             failure = nil
             do {
@@ -302,7 +307,7 @@ private struct RecordingRow: View {
     }
 
     private var expanded: Bool {
-        selected && audition.take?.clip == row.id && audition.take?.result == row.kasper?.id
+        selected && audition.take?.clip == row.id && audition.take?.result == row.result?.id
     }
 
     private var details: some View {
@@ -311,7 +316,7 @@ private struct RecordingRow: View {
             Text(row.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).help(row.name)
             HStack {
                 Text(String(format: "%02d:%02d", seconds / 60, seconds % 60)).monospacedDigit()
-                if let result = row.kasper {
+                if let result = row.result {
                     Text(result.noteCount == 0 ? "No notes detected" : "· \(result.noteCount) notes")
                     if !result.audioAvailable { Text("MIDI only") }
                 }

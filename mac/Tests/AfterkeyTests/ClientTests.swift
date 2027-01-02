@@ -35,8 +35,8 @@ var testRuntime: Runtime {
     #expect(try await first.recents().isEmpty)
     #expect(try await second.recents().isEmpty)
     let unknown = String(repeating: "a", count: 64)
-    await #expect(throws: Error.self) { try await first.submit(unknown) }
-    await #expect(throws: Error.self) { try await second.midi(clip: unknown, result: "../invalid") }
+    await #expect(throws: Error.self) { try await first.writer().submit(unknown) }
+    await #expect(throws: Error.self) { try await second.midi(Version(clip: unknown, result: "../invalid")) }
     #expect(try runtime.open(store).jobs().isEmpty)
 }
 
@@ -47,18 +47,15 @@ var testRuntime: Runtime {
     let runtime = Runtime(checkout: root, ffmpeg: testRuntime.ffmpeg)
     let store = root.appending(path: "store")
     let client = Client(store: store, runtime: runtime)
-    let clip = try await client.upload(sample)
-    #expect(try await client.upload(sample) == clip)
+    let clip = try await client.ingest(sample)
+    #expect(try await client.ingest(sample) == clip)
     let library = try runtime.open(store)
     #expect(try library.recordings().map(\.id) == [clip])
-    let id = try await client.submit(clip)
-    for _ in 0..<100 {
-        if try library.job(id).stage.terminal { break }
-        try await Task.sleep(for: .milliseconds(20))
-    }
-    #expect(try library.job(id).stage == .failed)
-    let progress = try await client.progress(id)
-    #expect(progress.status == .error && !progress.message.isEmpty)
+    let scheduler = try await client.writer()
+    let id = try await scheduler.submit(clip)
+    for await _ in try await scheduler.updates(id) {}
+    let job = try library.job(id)
+    #expect(job.stage == .failed && job.message?.isEmpty == false)
     #expect(try library.history(clip).isEmpty)
     #expect(try await client.recents().first?.id == clip)
 }

@@ -48,7 +48,7 @@ func panelBackgroundStaysLegibleOverOppositeBackdrop() throws {
     let client = Client(store: store)
     for mode in [PanelMode.light, .dark] {
         settings.mode = mode
-        let panel = Panel(preferences: settings, queue: JobQueue(service: client),
+        let panel = Panel(preferences: settings, queue: JobQueue(client: client),
                           audition: Audition(client: client),
                           delivery: Delivery(client: client, exports: MIDIExport(store: store)),
                           choose: {}, diagnostics: {})

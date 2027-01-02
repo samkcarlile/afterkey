@@ -21,7 +21,6 @@ extension JobQueue {
 struct ClipboardAudio: Sendable {
     let name: String
     private let data: Data
-    var byteCount: Int { data.count }
 
     @MainActor init?(_ item: NSPasteboardItem) {
         for type in item.types {
@@ -35,8 +34,8 @@ struct ClipboardAudio: Sendable {
     }
 
     // Keep the snapshot for retries, but stage a file only while the local
-    // service imports it. Never write large recordings on the main actor.
-    func upload(to service: any RecordingService) async throws -> String {
+    // library imports it. Never write large recordings on the main actor.
+    func ingest(to client: Client) async throws -> String {
         let manager = FileManager.default
         let folder = manager.temporaryDirectory.appending(path: UUID().uuidString)
         try manager.createDirectory(at: folder, withIntermediateDirectories: false,
@@ -44,6 +43,6 @@ struct ClipboardAudio: Sendable {
         defer { try? manager.removeItem(at: folder) }
         let file = folder.appending(component: name)
         try data.write(to: file, options: .withoutOverwriting)
-        return try await service.upload(file)
+        return try await client.ingest(file)
     }
 }

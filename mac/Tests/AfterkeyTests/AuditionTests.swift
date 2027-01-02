@@ -32,7 +32,7 @@ func syntheticAuditionLifecycle() async throws {
     audition.expand(second)
     audition.expand(first)
     let old = try await loaded()
-    #expect(audition.notes.count == rows[0].kasper?.noteCount)
+    #expect(audition.notes.count == rows[0].result?.noteCount)
     #expect(!audition.midi && !old.isPlaying)
     try press(" ", code: 49)
     try press("", code: 124, shift: true)
@@ -55,7 +55,7 @@ func syntheticAuditionLifecycle() async throws {
     #expect(!old.isPlaying)
     #expect(throws: (any Error).self) { try old.play() }
     let current = try await loaded()
-    #expect(audition.notes.count == rows[1].kasper?.noteCount)
+    #expect(audition.notes.count == rows[1].result?.noteCount)
     #expect(!audition.midi && !current.isPlaying && audition.position == 0)
     audition.seek(2)
     audition.toggle()

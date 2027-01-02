@@ -42,3 +42,21 @@ reopen. Verify focus and paused position. Drag its grip into an empty
 disposable DAW arrangement and check the imported region. Quit the test app.
 Use `./mac/performance` for timing or `./mac/performance --panel` to include
 a brief visible click-through panel with offline playback.
+
+## Native queue and recovery
+
+`Client` opens the native library and builds the ten Recent rows. Each row
+prefers the newest result for the installed engine, falling back to an older
+engine when necessary. Explicit selection pins a version for listening and
+export. Refresh updates its playback availability without changing that pin.
+
+`JobQueue` imports drops in order and observes each SDK submission as soon
+as it starts. The SDK owns durable jobs, recovery and cancellation.
+**Quit Now** detaches observers. Redrop anything still waiting for import.
+A render warning leaves MIDI available. **Retry render** targets that exact
+version, including historical versions.
+
+Use `swift test --package-path mac --filter failedRenderExports` for a headless
+repair check with a temporary library, one synthetic note and a missing
+sample bank. It checks MIDI delivery, engine call counts and selection after
+a newer version finishes. The full suite also needs local pasteboard access.
