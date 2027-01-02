@@ -1,3 +1,4 @@
+import AfterkeyKit
 import AppKit
 import Observation
 
@@ -16,63 +17,15 @@ struct Take: Equatable, Sendable {
 }
 
 extension Client {
-    // Open the verified collection in place. Revalidate the exact version on
-    // each expansion so a render repair or eviction is visible immediately.
     func audition(_ take: Take, offline: Bool) async throws -> ([RollNote], Playback) {
-        struct Result: Decodable {
-            let id: String
-            let clip: String
-            let model: String
-            let notes: [RollNote]
-            let audioStore: String?
+        let version = Version(clip: take.clip, result: take.result)
+        let library = try open()
+        let notes = try library.transcript(version).notes.map {
+            RollNote(pitch: $0.pitch, start: $0.start, end: $0.end)
         }
-        try await verify()
-        let path = "clips/\(take.clip)"
-        let result: Result = try await request("\(path)/results/\(take.result)")
-        guard result.clip == take.clip, result.id == take.result, result.model == "kasper"
-        else { throw ServiceError(message: "Recording changed. Refresh Recent.") }
-
-        if let location = result.audioStore {
-            guard [take.clip, take.result].allSatisfy({ id in
-                !id.isEmpty && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-            }) else { throw ServiceError(message: "Invalid recording identity.") }
-            let folder = store.appending(path: "clips/\(take.clip)")
-            let piano: URL
-            switch location {
-            case "legacy":
-                piano = folder.appending(path: "results/\(take.result)/piano.wav")
-            case "collection", "system":
-                let cache = location == "system"
-                    ? URL.cachesDirectory.appending(path: store.deletingLastPathComponent().lastPathComponent)
-                    : store.appending(path: "cache")
-                piano = cache.appending(path: "renders/\(take.clip)/\(take.result)/piano.wav")
-            default:
-                throw ServiceError(message: "Unknown audio location.")
-            }
-            try Task.checkCancellation()
-            if FileManager.default.isReadableFile(atPath: piano.path) {
-                let player = try await Playback(original: folder.appending(path: "original.wav"), midi: piano, offline: offline)
-                return (result.notes.filter { (0...127).contains($0.pitch) }, player)
-            }
-        }
-
-        // Compatibility with an already running API from before local playback.
-        func download(_ source: String) async throws -> URL {
-            try Task.checkCancellation()
-            let (file, response) = try await session.download(from: base.appending(path: "\(path)/audio/\(source)"))
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                try? FileManager.default.removeItem(at: file)
-                throw ServiceError(message: "Audio unavailable. Refresh Recent.")
-            }
-            return file
-        }
-        let original = try await download("original")
-        defer { try? FileManager.default.removeItem(at: original) }
-        let midi = try await download(take.result)
-        defer { try? FileManager.default.removeItem(at: midi) }
+        let audio = try library.audio(version)
         try Task.checkCancellation()
-        let player = try await Playback(original: original, midi: midi, offline: offline)
-        return (result.notes.filter { (0...127).contains($0.pitch) }, player)
+        return (notes, try await Playback(original: audio.original, midi: audio.piano, offline: offline))
     }
 }
 

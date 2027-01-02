@@ -45,13 +45,13 @@ func panelBackgroundStaysLegibleOverOppositeBackdrop() throws {
     let settings = PanelPreferences(defaults: defaults)
     settings.accent = .blue
     let store = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    let client = Client(store: store, port: 18746)
+    let client = Client(store: store)
     for mode in [PanelMode.light, .dark] {
         settings.mode = mode
         let panel = Panel(preferences: settings, queue: JobQueue(service: client),
                           audition: Audition(client: client),
                           delivery: Delivery(client: client, exports: MIDIExport(store: store)),
-                          choose: {}, workbench: { _ in }, diagnostics: {})
+                          choose: {}, diagnostics: {})
         let view = NSHostingView(rootView: panel.background(mode == .light ? Color.black : .white))
         view.appearance = mode.appearance
         view.frame.size = view.fittingSize

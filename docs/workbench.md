@@ -1,6 +1,6 @@
 # Browser workbench
 
-Run from the checkout root after [setup](../README.md#setup). Quit the Mac app first if it owns the API, or use **Open in Workbench** from the app.
+Run from the checkout root after [setup](../README.md#setup). The research workbench has its own Python store. Import the source recording here to compare models.
 
 ```sh
 ./dev

@@ -32,13 +32,13 @@ private struct CPUInterval {
     }
 }
 
-// Run alone with the synthetic native store from mac/performance and its API.
+// Run alone with the synthetic native store from mac/performance.
 @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERKEY_PANEL_PERF"] != nil))
 func livePanelPerformance() async throws {
     let path = try #require(ProcessInfo.processInfo.environment["AFTERKEY_PANEL_PERF"])
     try #require(path.hasPrefix("/"))
     let store = URL(filePath: path)
-    let client = Client(store: store, port: 28746)
+    let client = Client(store: store)
     let queue = JobQueue(service: client)
     queue.opened()
     for _ in 0..<200 where queue.recents.isEmpty && queue.error == nil {
@@ -48,12 +48,12 @@ func livePanelPerformance() async throws {
     let take = try #require(Take(row))
     try #require(take.duration >= 4)
     let delivery = Delivery(client: client, exports: MIDIExport(store: store))
-    delivery.selection = row.id
+    delivery.select(row)
     let audition = Audition(client: client, offline: true)
     let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
     let preferences = PanelPreferences(defaults: defaults)
     let panel = Panel(preferences: preferences, queue: queue, audition: audition, delivery: delivery,
-                      choose: {}, workbench: { _ in }, diagnostics: {})
+                      choose: {}, diagnostics: {})
     let updates = PanelUpdates()
     _ = NSApplication.shared
     let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 368, height: 532),
@@ -103,4 +103,29 @@ func livePanelPerformance() async throws {
           "gap ms median/p95/max", gaps[gaps.count / 2], gaps[gaps.count * 95 / 100], gaps[gaps.count - 1])
     audition.pause()
     #expect(abs(audition.position - 3) < 0.001)
+}
+
+// Opt in on a logged-in desktop. Exercise the actual NSStatusItem and
+// transient popover in isolation from other window tests.
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERKEY_PANEL_PERF"] != nil))
+func statusPopoverFocus() async throws {
+    let store = URL(filePath: try #require(ProcessInfo.processInfo.environment["AFTERKEY_PANEL_PERF"]))
+    _ = NSApplication.shared
+    let delegate = App(store: store)
+    delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+    let popover = delegate.popover
+    defer { popover.close() }
+    for _ in 0..<2 {
+        delegate.status.button.performClick(nil)
+        for _ in 0..<50 where popover.contentViewController?.view.window?.isKeyWindow != true {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(popover.isShown)
+        #expect(popover.contentViewController?.view.window?.isKeyWindow == true)
+        delegate.status.button.performClick(nil)
+        for _ in 0..<50 where popover.isShown {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!popover.isShown)
+    }
 }

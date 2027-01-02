@@ -12,9 +12,7 @@ struct Panel: View {
     let audition: Audition
     let delivery: Delivery
     let choose: () -> Void
-    let workbench: (Recent?) -> Void
     let diagnostics: () -> Void
-    var setup: () -> Void = {}
 
     // The popover material can stay dark when Light overrides the system.
     private var surface: Color {
@@ -30,7 +28,7 @@ struct Panel: View {
                 .allowsHitTesting(!preferences.showingSettings)
                 .accessibilityHidden(preferences.showingSettings)
             if preferences.showingSettings {
-                PanelSettings(preferences: preferences, setup: setup)
+                PanelSettings(preferences: preferences)
                     .transition(.opacity)
             }
         }
@@ -67,7 +65,6 @@ struct Panel: View {
                     Button("Refresh", action: queue.refresh)
                     Divider()
                     Button("Settings…") { preferences.showingSettings = true }.keyboardShortcut(",")
-                    Button("Open Workbench") { workbench(nil) }
                     Button("Diagnostics…", action: diagnostics)
                     Divider()
                     Button("Quit Afterkey") { NSApp.terminate(nil) }
@@ -136,10 +133,9 @@ struct Panel: View {
                             Text("No other recordings").foregroundStyle(.secondary)
                         }
                         ForEach(recent) { row in
-                            RecordingRow(row: row, queue: queue, audition: audition, delivery: delivery,
-                                         selected: delivery.selected(in: recent)?.id == row.id,
-                                         workbench: { workbench(row) })
-                                .id(row.kasper?.id)
+                            RecordingRow(latest: row, queue: queue, audition: audition, delivery: delivery,
+                                         selected: delivery.selected(in: recent)?.id == row.id)
+                                .id(delivery.displayed(row).kasper?.id)
                                 .id(row.id)
                             Divider()
                         }
@@ -167,9 +163,7 @@ struct Panel: View {
             HStack {
                 Text("Kasper Ensemble").fontWeight(.medium)
                 Spacer()
-                Button { workbench(delivery.selected(in: recent)) } label: {
-                    Label("Open Workbench", systemImage: "arrow.up.right")
-                }.buttonStyle(.link)
+                Text("On this Mac")
             }.font(.caption).foregroundStyle(.secondary)
                 .padding(.top, -6)
         }
@@ -212,12 +206,12 @@ struct Panel: View {
 }
 
 private struct RecordingRow: View {
-    let row: Recent
+    let latest: Recent
+    private var row: Recent { delivery.displayed(latest) }
     let queue: JobQueue
     let audition: Audition
     let delivery: Delivery
     let selected: Bool
-    let workbench: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var file: PreparedMIDI?
     @State private var failure: String?
@@ -237,7 +231,7 @@ private struct RecordingRow: View {
         HStack {
             if row.kasper != nil {
                 Button {
-                    delivery.selection = row.id
+                    delivery.select(row)
                     audition.expand(expanded ? nil : Take(row))
                 } label: {
                     HStack(spacing: 5) {
@@ -250,7 +244,7 @@ private struct RecordingRow: View {
                 }
                     .buttonStyle(.plain)
                     .focused($focused)
-                    .onChange(of: focused) { if focused { delivery.selection = row.id } }
+                    .onChange(of: focused) { if focused { delivery.select(row) } }
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityHint(Take(row) == nil ? "Select recording" :
                         (expanded ? "Collapse playback" : "Expand playback"))
@@ -265,9 +259,15 @@ private struct RecordingRow: View {
                     ProgressView().controlSize(.small).accessibilityLabel("Preparing MIDI")
                 }
                 Menu {
+                    if latest.kasper?.id != row.kasper?.id {
+                        Button("Select latest version") {
+                            delivery.select(latest)
+                            audition.expand(Take(latest))
+                        }
+                        Divider()
+                    }
                     Button("Save As…") { delivery.save(row) }
                     Button("Reveal MIDI in Finder") { delivery.reveal(row) }
-                    Button("Open in Workbench", action: workbench)
                     if row.kasper?.isHistorical == true {
                         Divider()
                         Button("Transcribe with current defaults") { queue.run(row) }
@@ -283,8 +283,6 @@ private struct RecordingRow: View {
             } else {
                 details
                 Button("Transcribe") { queue.run(row) }
-                Button(action: workbench) { Image(systemName: "arrow.up.right") }
-                    .accessibilityLabel("Open in Workbench")
             }
         }
         .padding(4)

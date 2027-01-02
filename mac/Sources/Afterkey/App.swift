@@ -1,3 +1,4 @@
+import AfterkeyKit
 import AppKit
 import SwiftUI
 
@@ -5,45 +6,55 @@ import SwiftUI
 @MainActor
 final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     static func main() {
+        if CommandLine.arguments.dropFirst().first == "--smoke" {
+            Task {
+                do {
+                    try await smoke(CommandLine.arguments)
+                    exit(0)
+                } catch {
+                    FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+                    exit(1)
+                }
+            }
+            dispatchMain()
+        }
+        launch()
+    }
+
+    private static func launch() {
         let app = NSApplication.shared
-        let checkout = Distribution.packaged ? Bundle.main.resourceURL! : URL(filePath: Bundle.main.object(forInfoDictionaryKey: "Checkout") as? String
-            ?? FileManager.default.currentDirectoryPath, directoryHint: .isDirectory)
         let store: URL
         do {
-            store = try LibraryLocation.resolve(checkout: checkout, environment: ProcessInfo.processInfo.environment)
+            store = try LibraryLocation.resolve(environment: ProcessInfo.processInfo.environment)
+            // Validate ownership before touching any recovery markers.
+            _ = try Runtime.current.open(store)
         } catch {
             let alert = NSAlert()
             alert.messageText = "Couldn’t verify the Afterkey library"
-            alert.informativeText = "Check the active collection and its permissions in Application Support."
+            alert.informativeText = error.localizedDescription
             app.activate()
             alert.runModal()
             return
         }
-        let delegate = App(checkout: checkout, store: store)
+        let delegate = App(store: store)
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
     }
 
-    private let setup = ModelSetup()
-    private var activated = false
-    private var status: StatusItem!
+    private(set) var status: StatusItem!
 
     private let preferences = PanelPreferences()
-    private let popover = NSPopover()
-    private let checkout: URL
+    let popover = NSPopover()
     private let store: URL
 
-    private init(checkout: URL, store: URL) {
-        self.checkout = checkout
+    init(store: URL) {
         self.store = store
         super.init()
     }
 
-    private lazy var controller = ServiceController(checkout: checkout, store: store, apiPort: Distribution.port)
-    private lazy var client = Client(store: store, port: Distribution.port, controller: controller)
+    private lazy var client = Client(store: store)
     private enum Lifecycle { case running, finishing, stopped }
     private var lifecycle = Lifecycle.running
-    private var opening = false
     private lazy var audition = Audition(client: client)
     private lazy var queue = JobQueue(service: client, pending: Pending(store: store))
     private lazy var delivery = Delivery(client: client, exports: MIDIExport(store: store))
@@ -51,15 +62,14 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         status = StatusItem(onDrop: { [weak self] urls in
             guard let self else { return }
-            if activated { queue.enqueue(urls) } else { showSetup() }
+            queue.enqueue(urls)
         }, onClick: { [weak self] in self?.toggle() })
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(
             rootView: Panel(preferences: preferences, queue: queue, audition: audition, delivery: delivery,
                              choose: { [weak self] in self?.choose() },
-                             workbench: { [weak self] in self?.openWorkbench($0) },
-                             diagnostics: { [weak self] in self?.diagnose() }, setup: { [weak self] in self?.showSetup() })
+                             diagnostics: { [weak self] in self?.diagnose() })
         )
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.popover.isShown,
@@ -101,64 +111,22 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             return event
         }
         delivery.dismiss = { [weak self] in self?.popover.performClose(nil) }
-        activated = !Distribution.packaged || setup.installed()
-        if activated { queue.start() } else { showSetup() }
+        queue.start()
         observeStatus()
-    }
-
-    private func showSetup() {
-        popover.performClose(nil)
-        setup.show(preferences: preferences, repair: activated) { [weak self] in
-            guard let self else { return }
-            if !activated {
-                activated = true
-                queue.start()
-            }
-            toggle()
-        }
     }
 
     private func diagnose() {
         popover.performClose(nil)
         Task {
-            let report = await Diagnostics.report(checkout: checkout, store: store)
-            guard lifecycle == .running else { return }
             let alert = NSAlert()
             alert.messageText = "Afterkey diagnostics"
-            let connection: String
             do {
-                try await controller.ensureReady()
-                connection = "Connected to the local collection on port \(Distribution.port)."
-            } catch {
-                connection = error.localizedDescription
-            }
+                try await client.verify()
+                alert.informativeText = "Native library ready.\n" + Diagnostics.report(runtime: .current)
+            } catch { alert.informativeText = error.localizedDescription }
             guard lifecycle == .running else { return }
-            alert.informativeText = connection + "\n\n" + report
             NSApp.activate()
             alert.runModal()
-        }
-    }
-
-    private func openWorkbench(_ row: Recent?) {
-        guard !opening else { return }
-        opening = true
-        popover.performClose(nil)
-        Task {
-            defer { opening = false }
-            do {
-                let url = try await controller.workbench(clip: row?.id, kasper: row?.kasper?.id)
-                guard lifecycle == .running else { return }
-                guard NSWorkspace.shared.open(url) else {
-                    throw ServiceError(message: "Check your default browser.")
-                }
-            } catch {
-                guard lifecycle == .running else { return }
-                let alert = NSAlert()
-                alert.messageText = "Couldn’t open Workbench"
-                alert.informativeText = error.localizedDescription
-                NSApp.activate()
-                alert.runModal()
-            }
         }
     }
 
@@ -177,12 +145,10 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
         }
         // Keep the main run loop available to the queue until the last poll.
-        setup.cancel()
         lifecycle = .finishing
         status.stopAcceptingDrops()
         Task {
             await queue.finish()
-            await controller.shutdown()
             lifecycle = .stopped
             sender.terminate(nil)
         }
@@ -203,7 +169,6 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func toggle() {
-        if !activated { showSetup(); return }
         if lifecycle != .running {
             guard queue.finishing, queue.busy else { return }
             let alert = NSAlert()

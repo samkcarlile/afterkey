@@ -61,7 +61,12 @@ final class JobQueue {
         drain = Task {
             await reload()
             do {
-                for clip in try await pending?.load() ?? [] {
+                let tickets = try await service.restore()
+                for (clip, ticket) in tickets {
+                    let name = recents.first { $0.id == clip }?.name ?? "Interrupted recording"
+                    items.append(QueueItem(name: name, work: .submitted(clip: clip, ticket: ticket)))
+                }
+                for clip in try await pending?.load() ?? [] where tickets[clip] == nil {
                     if Task.isCancelled { break }
                     await recover(clip)
                 }
@@ -84,7 +89,7 @@ final class JobQueue {
                 items.append(item)
             }
         } else if !items.contains(where: { $0.clipID == clip }) {
-            // The API reconciles older clips outside the recent ten and
+            // The scheduler reconciles older clips outside the recent ten and
             // coalesces work with any surviving job before inference.
             items.insert(QueueItem(name: row?.name ?? "Interrupted recording", work: .imported(clip)), at: 0)
         }
@@ -103,7 +108,7 @@ final class JobQueue {
 
     var visibleRecents: [Recent] {
         recents.filter { row in
-            !items.contains { $0.clipID == row.id && $0.failure == nil }
+            row.kasper != nil || !items.contains { $0.clipID == row.id && $0.failure == nil }
         }
     }
 
@@ -191,7 +196,7 @@ final class JobQueue {
     }
 
     // Don't hold a short take behind a large upload. File size is a cheap
-    // preflight only. The server applies the decoded duration limit.
+    // preflight only.
     private nonisolated static func smallFile(_ url: URL) async -> Bool {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return false }
         return size <= 2 * 1024 * 1024
@@ -252,7 +257,7 @@ final class JobQueue {
         }
         let fresh = waiting.filter { if case .imported = $0.work { true } else { false } }
         let ids = fresh.compactMap(\.clipID)
-        // Older services or a rejected member fall back to independent submits.
+        // Single-job clients or a rejected member fall back to independent submits.
         if ids.count > 1, let batch = service as? any BatchRecordingService,
            !Task.isCancelled, let tickets = try? await batch.submitBatch(ids), tickets.count == ids.count {
             for (item, ticket) in zip(fresh, tickets) {
@@ -309,8 +314,8 @@ final class JobQueue {
         if reusedID == clip { reusedID = nil }
         items.removeAll { $0.clipID == clip && $0.failure != nil }
         item.stage = "Queued"
-        // Persist clip identity only. Tickets are local to a running API.
-        // On relaunch, resubmitting by clip rejoins any surviving task.
+        // Persist clip identity before submitting a job.
+        // On relaunch the scheduler resumes unfinished work by clip.
         try await pending?.begin(clip)
         return clip
     }

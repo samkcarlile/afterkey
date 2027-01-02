@@ -15,11 +15,10 @@ swift test --package-path mac
 PIANO_LAB_DATA="$(mktemp -d)" ./smoke
 ```
 
-For the full suite, follow [the two-recording setup](README.md#reproduce-with-two-same-name-recordings) through the fixture test. With the verified scratch API still running, repeat as needed.
+For the full suite, follow [the two-recording setup](README.md#reproduce-with-two-same-name-recordings) through the fixture test. Repeat with the same synthetic library as needed.
 
 ```sh
 AFTERKEY_DELIVERY_FIXTURE="$D" swift test --package-path mac
-kill "$api_pid"
 ```
 
 The fixture and timing tests use offline rendering. For interactive checks use silent scratch WAVs of matching length, inspect both appearances, switch while playing, change rows and reopen after Escape. Check the paused cursor before resuming. Quit during playback with an idle queue. See [measurements and limitations](../EXPERIMENTS.md#2027-01-01--afterkey-phase-4).

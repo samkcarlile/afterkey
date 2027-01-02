@@ -1,5 +1,7 @@
 # Local API v1
 
+The Python research workbench uses this API. The native menu bar calls [AfterkeyKit](../kit/README.md) directly.
+
 Use same-origin `/api` in the browser or `http://127.0.0.1:18746/api` locally.
 All routes below are relative to that prefix. IDs are opaque strings. Keep
 collection data local. HTTP failures include `detail` (a string or validation errors).
@@ -17,7 +19,7 @@ This check distinguishes local installations and does not authenticate callers.
 - `GET /models` returns a map keyed by model with defaults, description and checkpoints.
 - `POST /clips` accepts multipart field `file` containing bytes and a basename.
   Returns a Clip. Reimporting identical bytes retains the original name and ID.
-- `POST /clips/{id}/run` accepts `{"configs":{"kasper":{}}}` for the menu bar.
+- `POST /clips/{id}/run` accepts `{"configs":{"kasper":{}}}` for Kasper alone.
   The workbench can also send `{"configs":{"kasper":{},"transkun":{}}}`.
   Omit unwanted models. Empty overrides use adapter defaults. The response
   is `{"job":"…"}`. Concurrent identical requests share a job. Different model

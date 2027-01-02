@@ -33,25 +33,6 @@ func checkIdle() throws {
     }
 }
 
-func verifyCheckout(_ target: URL) throws {
-    let checkout = mac.deletingLastPathComponent().resolvingSymlinksInPath()
-    if let previous = Bundle(url: target)?.object(forInfoDictionaryKey: "Checkout") as? String,
-       URL(fileURLWithPath: previous).resolvingSymlinksInPath().path == checkout.path { return }
-
-    // A developer override for a disposable store says nothing about Finder launches.
-    let check = Process()
-    check.executableURL = checkout.appendingPathComponent(".venv/bin/python")
-    check.currentDirectoryURL = checkout
-    check.arguments = ["-B", "-m", "lab.locations", "--stable"]
-    check.standardOutput = FileHandle.nullDevice
-    check.standardError = FileHandle.nullDevice
-    try check.run()
-    check.waitUntilExit()
-    guard check.terminationStatus == 0 else {
-        stop("The installed app uses another checkout. Verify and activate the stable library before updating.")
-    }
-}
-
 func install() throws {
     guard CommandLine.arguments.count == 1 else { stop("Usage: ./mac/install") }
     guard let home = ProcessInfo.processInfo.environment["HOME"], home.hasPrefix("/") else {
@@ -61,16 +42,11 @@ func install() throws {
     let target = folder.appendingPathComponent("Afterkey.app")
     try checkIdle()
     let updating = files.fileExists(atPath: target.path)
-    let previous = folder.appendingPathComponent("Keyframe.app")
-    if !updating, Bundle(url: previous)?.bundleIdentifier == previousIdentifier {
-        try verifyCheckout(previous)
-    }
     if updating {
         guard try target.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false,
               Bundle(url: target)?.bundleIdentifier == identifier else {
             stop("Refusing to replace an unrelated app or link at \(target.path).")
         }
-        try verifyCheckout(target)
     }
 
     try run(mac.appendingPathComponent("build"), ["release"])
@@ -85,7 +61,6 @@ func install() throws {
     // Publish the verified bundle in one operation on the destination volume.
     // On update the old bundle moves into our staging directory for cleanup.
     try checkIdle()
-    if updating { try verifyCheckout(target) }
     let flags = UInt32(updating ? RENAME_SWAP : RENAME_EXCL)
     guard renamex_np(copy.path, target.path, flags) == 0 else {
         throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)

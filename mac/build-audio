@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
+mkdir -p "$(dirname "$0")/.build"
 cd "$(dirname "$0")/.build"
+export MACOSX_DEPLOYMENT_TARGET=15.0
 version=7.1.1
 if [[ ! -f ffmpeg.tar.xz ]]; then
     curl -fSL --retry 3 "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz" -o ffmpeg.part
@@ -10,9 +12,9 @@ echo '733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1  ffmpeg.t
 tar xf ffmpeg.tar.xz
 cd "ffmpeg-$version"
 ./configure --disable-autodetect --disable-network --disable-doc --disable-debug \
-    --disable-everything --enable-ffmpeg --enable-ffprobe --enable-protocol=file \
+    --disable-everything --enable-ffmpeg --disable-ffprobe --enable-protocol=file,pipe \
     --enable-demuxer=mov,wav,mp3,aiff,caf,flac,ogg,aac,matroska,asf,w64 \
     --enable-parser=aac,mpegaudio,flac,opus,vorbis \
     --enable-decoder='pcm_*,aac*,alac,mp3*,flac,vorbis,opus,wmav*,adpcm_*' \
-    --enable-encoder=pcm_s16le --enable-muxer=wav --enable-filter=aresample,aformat,atrim,asetpts,anull
-make -j8 ffmpeg ffprobe
+    --enable-encoder=pcm_s16le,pcm_f32le --enable-muxer=wav,pcm_f32le --enable-filter=aresample,aformat,atrim,asetpts,anull
+make -j8 ffmpeg

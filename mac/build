@@ -6,6 +6,7 @@ case "$configuration" in
     debug|release) ;;
     *) echo 'Usage: ./mac/build [debug|release]' >&2; exit 2 ;;
 esac
+../afterkey build-engine
 swift build -c "$configuration"
 app=.build/Afterkey.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -16,19 +17,7 @@ mv "$app/Contents/MacOS/Afterkey.new" "$app/Contents/MacOS/Afterkey"
 cp Info.plist "$app/Contents/"
 plutil -insert Checkout -string "$(cd .. && pwd -P)" "$app/Contents/Info.plist"
 
-# Finder does not inherit the developer shell. Capture only absolute tool
-# directories in the ignored local bundle. Missing web tools are optional.
-tools=/usr/bin:/bin:/usr/sbin:/sbin
-for tool in ffmpeg ffprobe node; do
-    location=$(type -P "$tool" || true)
-    [[ "$location" == /* && "$location" != *:* ]] || continue
-    directory=${location%/*}
-    case ":$tools:" in
-        *":$directory:"*) ;;
-        *) tools="$directory:$tools" ;;
-    esac
-done
-plutil -insert ToolPath -string "$tools" "$app/Contents/Info.plist"
+plutil -insert FFmpeg -string "$(command -v ffmpeg)" "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 echo "$PWD/$app"

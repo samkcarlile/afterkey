@@ -6,7 +6,7 @@ import Testing
 @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["AFTERKEY_DELIVERY_FIXTURE"] != nil))
 func syntheticAuditionLifecycle() async throws {
     let root = try #require(ProcessInfo.processInfo.environment["AFTERKEY_DELIVERY_FIXTURE"])
-    let client = Client(store: URL(filePath: root).appending(path: "store"), port: 18746)
+    let client = Client(store: URL(filePath: root).appending(path: "store"))
     let rows = try await client.recents()
     try #require(rows.count == 2 && rows.allSatisfy { $0.name == "Study.m4a" })
     let first = try #require(Take(rows[0]))

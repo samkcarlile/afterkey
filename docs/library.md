@@ -1,5 +1,7 @@
 # Library migration and backups
 
+The native menu bar uses `~/Library/Application Support/Afterkey/Native-v1`. Quit the app and back up this entire folder separately. The native CLI uses `.lab/native` by default. The migration commands below apply only to Python research libraries and earlier app builds.
+
 **Upgrading from Keyframe?** Keep the original folders in place. Afterkey
 uses an existing `~/Library/Application Support/Keyframe/active` marker
 and the matching `~/Library/Caches/Keyframe` cache. An unfinished copy
@@ -9,7 +11,7 @@ An existing checkout library in `.lab` needs no change.
 
 ## Move a checkout library to Application Support
 
-The app, API and personal CLI commands share one store. An explicit
+The legacy app, API and personal Python CLI commands share one store. An explicit
 `PIANO_LAB_DATA` selects an isolated store. Without an override the checkout’s
 `.lab` remains in use until you activate a copy. Stop Afterkey, the API and
 any CLI writers first. Migration commands always target the current user’s

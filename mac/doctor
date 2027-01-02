@@ -15,82 +15,19 @@ check() {
     fi
 }
 
-writable() {
-    .venv/bin/python -B -c '
-import os, sys
-from lab.locations import cache_root, selected_store
-library = selected_store()
-cache = cache_root(library)
-path = library if sys.argv[1] == "library" else cache / sys.argv[1]
-while not path.exists():
-    if path.is_symlink() or path == path.parent:
-        sys.exit(1)
-    path = path.parent
-if not path.is_dir() or not os.access(path, os.W_OK | os.X_OK):
-    sys.exit(1)
-' "$1"
-}
-upstream() {
-    .venv/bin/python -B -c 'import sys; from lab.workers import verify_upstream; verify_upstream(sys.argv[1])' "$1"
-}
-weights() {
-    .venv/bin/python -B -c 'import sys; from lab.workers import verify_weights; verify_weights(sys.argv[1])' "$1"
-}
-archive() {
-    .venv/bin/python -B -c '
-import hashlib, json, sys
-from pathlib import Path
-root = Path("adapters/kasper")
-expected = json.loads((root / "assets.json").read_text())["archive"]
-with (root / "weights/model.tgz").open("rb") as stream:
-    sys.exit(hashlib.file_digest(stream, "sha256").hexdigest() != expected)
-'
-}
-kasper() {
-    adapters/kasper/.venv/bin/python -IB -c 'import modelutil, importlib.util as u; assert u.find_spec("jax")'
-}
 grand() {
     local key
     for ((key=21;key<=108;key+=3)); do
         [[ -s ".lab/samples/salamander/$key.mp3" ]] || return 1
     done
 }
-frontend() {
-    [[ -s web/node_modules/vite/bin/vite.js ]] &&
-        node -e '
-            const [major, minor] = process.versions.node.split(".").map(Number)
-            const supported = major === 20 && minor >= 19 || major === 22 && minor >= 12 || major > 22
-            process.exit(supported ? 0 : 1)
-        '
-}
-transkun() {
-    adapters/transkun/.venv/bin/python -IB -c 'import importlib.util as u; assert all(u.find_spec(name) for name in ("torch", "scipy", "numpy"))'
-}
-
-check 'Writable collection' writable library
-check 'Writable inference cache' writable .
-check 'Writable Kasper probability cache' writable probabilities
-check 'Writable listening render cache' writable renders
-
-# Static dependency checks must work even with a broken active library.
-export PIANO_LAB_DATA="$PWD/.doctor-unused"
-export GIT_OPTIONAL_LOCKS=0
-check 'API environment' .venv/bin/python -B -c 'import mac.service'
+check 'Swift' swift --version
 check 'FFmpeg' ffmpeg -version
-check 'ffprobe' ffprobe -version
-check 'Kasper JAX environment and Rust decoder' kasper
-check 'Kasper clean pinned upstream' upstream kasper
-check 'Kasper model archive checksum' archive
-check 'Kasper extracted ensemble weights' weights kasper
+check 'Kasper s42' test -s adapters/kasper/.cache/s42.mlpackage/Manifest.json
+check 'Kasper s137' test -s adapters/kasper/.cache/s137.mlpackage/Manifest.json
+check 'Rust decoder' test -s kit/.build/engine/release/libafterkey_kasper.dylib
 check 'Grand piano samples' grand
-echo
-echo 'Workbench only'
-check 'Node and Vite' frontend
-check 'Transkun environment' transkun
-check 'Transkun clean pinned upstream' upstream transkun
-check 'Transkun default checkpoint and config' weights transkun
 if ((failed)); then
-    echo 'Check failed items above. Verify permissions and preserve any local upstream edits.'
-    echo 'Use ./setup for missing dependencies and assets. Rebuild with ./mac/build after moving tools.'
+    echo 'Check dependencies, then run ./setup and ./afterkey prepare.'
 fi
 exit "$failed"
