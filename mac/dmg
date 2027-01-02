@@ -1,10 +1,13 @@
 #!/bin/bash
+# Only verify trusted images built locally. This runs their bundled binaries.
 set -euo pipefail
+if [[ $# == 2 && $1 == --verify && -f $2 && $2 == *.dmg ]]; then
+    image=$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")
+elif [[ $# != 0 ]]; then
+    echo 'Usage: ./mac/dmg [--verify PATH.dmg]' >&2
+    exit 1
+fi
 cd "$(dirname "$0")/.."
-app=mac/.build/distribution/Afterkey.app
-version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
-file="Afterkey-$version-arm64.dmg"
 stage=$(mktemp -d "$PWD/mac/.build/image.XXXXXX")
 mounted=false
 cleanup() {
@@ -13,22 +16,38 @@ cleanup() {
     rm -rf "$stage"
 }
 trap cleanup EXIT
-mkdir "$stage/root" "$stage/mount"
-ditto "$app" "$stage/root/Afterkey.app"
-ln -s /Applications "$stage/root/Applications"
-hdiutil create -volname Afterkey -fs HFS+ -format UDZO -srcfolder "$stage/root" "$stage/$file"
-if [[ ${AFTERKEY_SIGN_IDENTITY:--} != - ]]; then
-    codesign --sign "$AFTERKEY_SIGN_IDENTITY" --timestamp "$stage/$file"
-    codesign --verify --strict "$stage/$file"
+mkdir "$stage/mount"
+if [[ $# == 0 ]]; then
+    app=mac/.build/distribution/Afterkey.app
+    version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+    build=$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")
+    [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $build =~ ^[1-9][0-9]*$ ]] || exit 1
+    volume=Afterkey
+    if [[ ${AFTERKEY_SIGN_IDENTITY:--} == - ]]; then
+        volume="Afterkey Local"
+        version="$version-local-$build"
+    fi
+    file="Afterkey-$version-arm64.dmg"
+    image="$stage/$file"
+    mkdir "$stage/root"
+    ditto "$app" "$stage/root/Afterkey.app"
+    ln -s /Applications "$stage/root/Applications"
+    hdiutil create -volname "$volume" -fs HFS+ -format UDZO -srcfolder "$stage/root" "$image"
+    .venv/bin/python mac/signing.py sign "$image"
+else
+    .venv/bin/python mac/signing.py verify "$image"
 fi
-hdiutil attach -readonly -nobrowse -mountpoint "$stage/mount" "$stage/$file"
+hdiutil verify "$image"
+hdiutil attach -readonly -nobrowse -mountpoint "$stage/mount" "$image"
 mounted=true
 [[ $(readlink "$stage/mount/Applications") == /Applications ]] || exit 1
 .venv/bin/python mac/test-package.py "$stage/mount/Afterkey.app"
 hdiutil detach "$stage/mount"
 mounted=false
-mkdir -p mac/.build/native-images
-mv "$stage/$file" "mac/.build/native-images/$file"
-cd mac/.build/native-images
-shasum -a 256 "$file" > SHA256SUMS.txt
-shasum -a 256 -c SHA256SUMS.txt
+if [[ $# == 0 ]]; then
+    mkdir -p mac/.build/native-images
+    mv "$image" "mac/.build/native-images/$file"
+    cd mac/.build/native-images
+    shasum -a 256 "$file" > SHA256SUMS.txt
+    shasum -a 256 -c SHA256SUMS.txt
+fi

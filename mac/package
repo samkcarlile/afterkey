@@ -2,6 +2,10 @@
 # Local-only, self-contained app. No setup downloads on launch.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if (( $# > 2 )); then
+    echo 'Usage: ./mac/package [VERSION [BUILD]]' >&2
+    exit 1
+fi
 [[ $(uname -m) == arm64 && $(uname -s) == Darwin ]] || exit 1
 export MACOSX_DEPLOYMENT_TARGET=15.0
 export CLANG_MODULE_CACHE_PATH="$PWD/mac/.build/module-cache"
@@ -17,7 +21,13 @@ export AFTERKEY_ENGINE_TARGET="$PWD/mac/.build/native-engine"
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build"
 ./afterkey build-engine
 audio=mac/.build/ffmpeg-7.1.1/ffmpeg
-if [[ ! -x $audio || mac/build-audio -nt $audio ]]; then ./mac/build-audio; fi
+if [[ ! -x $audio || mac/build-audio -nt $audio ]]; then
+    if [[ ${CARGO_NET_OFFLINE:-} == true ]]; then
+        ./mac/build-audio --offline
+    else
+        ./mac/build-audio
+    fi
+fi
 swift build --disable-sandbox --package-path mac --scratch-path mac/.build/native-swift -c release --product Afterkey
 bin=$(swift build --disable-sandbox --package-path mac --scratch-path mac/.build/native-swift -c release --show-bin-path)
 stage=$(mktemp -d "$PWD/mac/.build/package.XXXXXX")

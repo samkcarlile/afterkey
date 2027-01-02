@@ -2,13 +2,16 @@
 
 import hashlib
 import json
-import os
 import plistlib
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import signing
+from ffmpeg_release import component_notices
+from licenses import bundle_rust
 
 stage, swift = map(Path, sys.argv[1:3])
 version, build = sys.argv[3:]
@@ -21,7 +24,6 @@ contents = app / "Contents"
 root = contents / "Resources"
 ffmpeg = Path("mac/.build/ffmpeg-7.1.1")
 adapter = Path("adapters/kasper")
-identity = os.environ.get("AFTERKEY_SIGN_IDENTITY", "-")
 
 
 def copy(src, dest):
@@ -46,7 +48,15 @@ subprocess.run(
     ["install_name_tool", "-id", "@rpath/" + decoder.name, decoder], check=True
 )
 info = plistlib.loads(Path("mac/Info.plist").read_bytes())
-info.update(CFBundleShortVersionString=version, CFBundleVersion=build, Standalone=True)
+info.update(
+    CFBundleShortVersionString=version,
+    CFBundleVersion=build,
+    CFBundleIdentifier=signing.BUNDLE_ID,
+    AfterkeyLocalBuild=signing.LOCAL,
+    Standalone=True,
+)
+if signing.LOCAL:
+    info.update(CFBundleName="Afterkey Local", CFBundleDisplayName="Afterkey Local")
 (contents / "Info.plist").write_bytes(plistlib.dumps(info))
 copy("mac/Resources/Afterkey.icns", root / "Afterkey.icns")
 
@@ -72,39 +82,35 @@ for key in range(21, 109, 3):
 
 for name in ("LICENSE.md", "COPYING.LGPLv2.1"):
     copy(ffmpeg / name, root / "Notices/FFmpeg" / name)
+copy("mac/ffmpeg.md", root / "Notices/FFmpeg/README.md")
+shutil.copyfile("mac/build-audio", root / "Notices/FFmpeg/build-audio")
+(root / "Notices/FFmpeg/Components.txt").write_text(component_notices())
 copy("LICENSE", root / "Notices/Afterkey-MIT.txt")
-copy("docs/assets.md", root / "Notices/assets.md")
 copy("mac/Notices.md", root / "Notices/README.md")
 copy(adapter / "assets.json", root / "Notices/kasper.json")
 copy("kit/rust/Cargo.lock", root / "Notices/Cargo.lock")
 
+bundle_rust(root / "Notices/Rust")
+
 for file in (tool, decoder, binary):
+    subprocess.run(["lipo", file, "-verify_arch", "arm64"], check=True)
+    commands = subprocess.check_output(["vtool", "-show-build", file], text=True)
+    if not re.search(r"minos 15\.0(?:\.0)?$", commands, re.MULTILINE):
+        sys.exit(f"Expected macOS 15.0 deployment target for {file}")
     deps = subprocess.check_output(["otool", "-arch", "arm64", "-L", file], text=True)
     linked = [line.strip() for line in deps.splitlines() if line.startswith("\t")]
+    if file == decoder and linked and linked[0].startswith(f"@rpath/{decoder.name} "):
+        linked.pop(0)  # LC_ID_DYLIB is the decoder's own install name.
     if not linked or any(
-        not line.startswith(("/usr/lib/", "/System/Library/", "@rpath/"))
-        for line in linked
+        not line.startswith(("/usr/lib/", "/System/Library/")) for line in linked
     ):
         sys.exit(f"Non-portable dependencies: {deps}")
     if bytes(Path.home()) in file.read_bytes():
         sys.exit(f"Private build path in {file}")
 
-# The hardened runtime requires a matching Team ID for dlopen. Ad hoc
-# builds have no Team ID. Keep validation enabled for all Developer ID builds.
-options = [] if identity == "-" else ["--options", "runtime", "--timestamp"]
-for file in (tool, decoder, app):
-    subprocess.run(
-        [
-            "codesign",
-            "--force",
-            *options,
-            "--sign",
-            identity,
-            file,
-        ],
-        check=True,
-    )
-subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
+for path, identifier in signing.items(app):
+    signing.sign(path, identifier)
+signing.verify_app(app)
 dest = Path("mac/.build/distribution/Afterkey.app")
 dest.parent.mkdir(exist_ok=True)
 if dest.exists():

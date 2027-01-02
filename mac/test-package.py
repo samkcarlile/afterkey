@@ -3,7 +3,6 @@
 import hashlib
 import json
 import plistlib
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,10 +10,12 @@ import time
 from pathlib import Path
 
 import mido
+import signing
 import soundfile as sf
 
 
 def exercise(app, home):
+    signing.verify_app(app)
     contents = app / "Contents"
     root = contents / "Resources"
     info = plistlib.loads((contents / "Info.plist").read_bytes())
@@ -30,6 +31,20 @@ def exercise(app, home):
         "s42.mlmodelc",
         "s137.mlmodelc",
     }
+    for notice in (
+        "README.md",
+        "Afterkey-MIT.txt",
+        "kasper.json",
+        "Cargo.lock",
+        "Rust/Crates.txt",
+        "Rust/COPYRIGHT-library.html",
+        "FFmpeg/Components.txt",
+        "FFmpeg/README.md",
+        "FFmpeg/build-audio",
+        "FFmpeg/LICENSE.md",
+        "FFmpeg/COPYING.LGPLv2.1",
+    ):
+        assert (root / "Notices" / notice).stat().st_size > 0, notice
     for file in contents.rglob("*"):
         assert file.name not in {".lab", ".git", ".venv", "raw.json", "result.json"}
         assert file.suffix.lower() not in {
@@ -45,7 +60,6 @@ def exercise(app, home):
             ".so",
         }
         assert not file.is_symlink()
-    subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
 
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "TMPDIR": str(home)}
     profile = home / "offline.sb"
@@ -115,8 +129,11 @@ def exercise(app, home):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        sys.exit("Disable Python optimization to enable all package assertions.")
     with tempfile.TemporaryDirectory() as directory:
         home = Path(directory).resolve()
         relocated = home / "Local Apps/Afterkey.app"
-        shutil.copytree(sys.argv[1], relocated, symlinks=True)
+        relocated.parent.mkdir()
+        subprocess.run(["ditto", sys.argv[1], relocated], check=True)
         exercise(relocated, home)
