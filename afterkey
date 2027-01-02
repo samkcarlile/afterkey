@@ -10,10 +10,19 @@ case "${1:-}" in
     build-engine) shift; exec "$root/kit/build-engine" "$@" ;;
     test) shift; exec swift test --disable-sandbox --package-path "$root/kit" "$@" ;;
 esac
-swift build --disable-sandbox --package-path "$root/kit" --product afterkey >&2
+binary="$root/kit/.build/debug/afterkey"
+if [[ ${1:-} == --skip-build ]]; then
+    shift
+    if [[ ! -x "$binary" ]]; then
+        echo "Run ./afterkey --help first to build the debug CLI." >&2
+        exit 1
+    fi
+else
+    swift build --disable-sandbox --package-path "$root/kit" --product afterkey >&2
+fi
 if [[ ${1:-} == smoke ]]; then
     cd "$root"
     if [[ ! -s .lab/suite/salamander.wav ]]; then PIANO_LAB_DATA="$root/.lab" ./piano fixtures; fi
     exec .venv/bin/python kit/smoke.py
 fi
-exec "$root/kit/.build/debug/afterkey" "$@"
+exec "$binary" "$@"

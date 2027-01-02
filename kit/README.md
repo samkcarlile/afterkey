@@ -54,9 +54,9 @@ JAX comparisons see [the parity workflow](../adapters/kasper/README.md#complete-
   published versions and restarts interrupted jobs. Changed engines require
   an explicit retry. One scheduler holds a writer lease per library.
 - A terminal failure or argument error exits nonzero. Build diagnostics go
-  to stderr. To skip SwiftPM during repeated commands after building, run
-  `kit/.build/debug/afterkey` from the checkout root with `AFTERKEY_FFMPEG`
-  set to the absolute FFmpeg executable. Use `AFTERKEY_COMPUTE=cpu` when
+  to stderr. After building once, use `./afterkey --skip-build --library "$D/store" jobs`
+  for quick inspection without waiting for SwiftPM. Omit `--skip-build` after
+  source edits to rebuild. Use `AFTERKEY_COMPUTE=cpu` when
   restricted environments cannot run automatic Core ML. Each compute plan
   has its own revision. Bump revisions when changing inference or decoding.
 - The kit keeps source audio, notes, MIDI and piano WAVs in the library.
