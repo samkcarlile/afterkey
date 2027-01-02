@@ -13,6 +13,7 @@
 ## Development and evaluation
 
 - [Native CLI and tests](../kit/README.md) · [AfterkeyKit design](afterkeykit-design.md)
+- [Native consolidation and scaling measurements](../EXPERIMENTS.md#native-consolidation--january-1-2027)
 - [Core ML and JAX timings](../EXPERIMENTS.md#transcription-speed-on-m4-pro)
 - [CLI workflows and repository conventions](../AGENTS.md)
 - [Mac integration checks](../mac/README.md) and [frontend checks](../web/AGENTS.md)
@@ -24,7 +25,6 @@
 ## Planning and history
 
 - [AfterkeyKit migration and acceptance checks](afterkeykit-plan.md)
-
 - [Historical Python beta distribution plan](mac-distribution.md)
 - [Mac backlog](backlog.md) and [engineering roadmap](afterkey-engineering-roadmap.md)
 - [Original menu bar design](menu-bar-design.md) and [implementation history](menu-bar-coordinator.md)

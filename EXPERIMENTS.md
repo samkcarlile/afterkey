@@ -493,3 +493,64 @@ first precompiled run still incurred substantial startup time.
   alternated both MIDI tracks with Original. Selection produced MThd.
 - The final rebuilt image passed offline import and reuse in 4.22 and
   0.05 seconds on the same development Mac. No notarization submission.
+
+## Native consolidation · January 1, 2027
+
+M4 Pro, temporary native libraries, synthetic inputs only. The baseline
+was `2962189`. These are local elapsed times. The OS file cache was left
+alone. Use the same build mode and sample size for each comparison.
+
+| Debug operation | Before | After | Initial cost after |
+|---|---:|---:|---:|
+| Submit, 100 historical jobs | 3.10 ms | 0.41 ms | 3.41 ms |
+| Submit, 1,000 historical jobs | 25.75 ms | 0.59 ms | 29.59 ms |
+| Submit, 5,000 historical jobs | 129.73 ms | 0.67 ms | 139.87 ms |
+| Mac Recent, 100 recordings | 2.46 ms | 0.70 ms | 6.77 ms |
+| Mac Recent, 2,000 recordings | 52.14 ms | 0.68 ms | 62.22 ms |
+| History, 50 versions of 2,000 notes | 88.52 ms | 1.80 ms | 123.38 ms |
+
+- `AFTERKEY_SCALE=1 ./afterkey test --filter historicalJobs` times submission
+  through durable ticket creation, excluding work on a metadata-only clip.
+  One initial call then the upper median of ten more per scheduler.
+  A new process still discovers outstanding work by reading job snapshots.
+- `AFTERKEY_LONG_PERF="$(mktemp -d)" swift test --package-path mac --filter recentPerformance`
+  takes the median of seven calls including a cold rebuild. Synthetic rows
+  contain metadata and empty history directories. Imports maintain ten IDs.
+- `AFTERKEY_SCALE=1 ./afterkey test --filter LibraryScalingTests` measures a
+  legacy library with no indexes, then the median of five repeat reads.
+  The old history request decoded all notes. The new one creates small
+  summaries on first read and checks source modification dates thereafter.
+- Warm CLI help took 811 ms through SwiftPM and 6–9 ms with
+  `./afterkey --skip-build --help`. Rebuild after edits.
+
+`./mac/performance` in release mode with automatic compute delivered MIDI
+for a six-second AAC in 1.49 s and reused it in 23 and 8 ms. Three other
+six-second takes took 1.47 s to first MIDI and 3.34 s total. The 10-minute
+import took 0.40 s. Recent at 2,000 rows took 43.73 ms to rebuild and
+0.48 ms median. The relocated local bundle ran offline in 4.54 s on first
+launch and 0.06 s on reuse.
+
+The Swift tests exercised a missing sample bank, damage to same-length PCM,
+an interrupted pinned repair, stale jobs after publication, and retry with
+a newer version present. CPU CLI smoke also cancelled and interrupted work
+from another process. The two-AAC Mac check produced 41 and 20 notes and
+passed offline playback and pasteboard delivery. Full Mac tests need
+system audio services. The restricted sandbox denied audio node creation
+and nested sandboxing, so the suite and offline bundle test ran with those
+system capabilities available. Physical DAW drag and speaker output remain
+manual checks.
+
+`./smoke` passed with an isolated Python store, including 76 Python tests
+(one opt-in skip), Ruff, web checks and SDK tests. The real research workers
+each scored 40 notes and onset F1 1.0 on the six-second Salamander repeats.
+All 31 Rust tests passed.
+
+**Full ensemble parity.** Built the debug CLI from `2962189` in a temporary
+directory and compared it with `2c9a626` using the same compiled models,
+Rust bridge, FFmpeg, samples and automatic compute. Ran one six-take batch
+per build in separate fresh libraries, baseline first. Order was Fluid,
+Salamander and Kite, each WAV followed by room AAC. Across all 2,013 notes,
+pitch, unrounded onset and release, and velocity matched exactly. All six
+MIDI files and both listening WAVs per recording were byte-identical.
+Time from invocation to the last terminal event was 36.26 s before and
+36.23 s after. This single paired run supports unchanged throughput.

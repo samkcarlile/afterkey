@@ -61,7 +61,7 @@ has its own revision. Bump revisions when changing inference or decoding.
   for every job and exits nonzero for any failed input, failed job or
   cancellation. Build diagnostics go to stderr.
 - `done` provides a deliverable `version`. A `message` warns of incomplete
-  playback. Use `retry JOB` or `repair CLIP RESULT` to repair that version
+  asset repair. Use `retry JOB` or `repair CLIP RESULT` to repair that version
   without inference. `retry JOB` also restarts failed or cancelled inference.
 - One scheduler holds a writer lease per library. From another shell, use
   `jobs`, `status JOB` or `cancel JOB`. Cancellation is cooperative. A saved
@@ -71,6 +71,10 @@ has its own revision. Bump revisions when changing inference or decoding.
 - Use `list` and `history CLIP` for recording and version summaries. Inspect
   notes or export a specific clip/result pair. Selection times are
   recording-relative. Export refuses to overwrite an existing file.
+
+For isolated storage benchmarks run `AFTERKEY_SCALE=1 ./afterkey test --filter historicalJobs`
+and `AFTERKEY_SCALE=1 ./afterkey test --filter LibraryScalingTests` separately.
+See [measurement details](../EXPERIMENTS.md#native-consolidation--january-1-2027).
 
 Run `./smoke` for the research and web checks too. See [Mac checks](../mac/README.md)
 for synthetic pasteboard delivery and offline playback while another result finishes.
