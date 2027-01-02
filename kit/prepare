@@ -1,0 +1,24 @@
+#!/bin/bash
+# One-time development setup after ./setup. Verify each export before activating.
+set -euo pipefail
+cd "$(dirname "$0")/../adapters/kasper"
+export UV_CACHE_DIR="$PWD/../../.uv-cache"
+export PYTHONPATH="$PWD/.cache/coreml"
+export MPLBACKEND=Agg MPLCONFIGDIR="$PWD/.cache/mpl" XDG_CACHE_HOME="$PWD/.cache" JAX_PLATFORMS=cpu
+if [[ ! -d .cache/s42.mlpackage || ! -d .cache/s137.mlpackage ]]; then
+    uv pip install --python .venv/bin/python --target .cache/coreml --no-deps \
+        cattrs==26.2.1 coremltools==9.0 mpmath==1.3.0 pyaml==26.7.0 \
+        stablehlo-coreml==0.1.7 sympy==1.14.0 tqdm==4.70.2
+    stage=$(mktemp -d "$PWD/.cache/export.XXXXXX")
+    trap 'rm -rf "$stage"' EXIT
+    for member in s42 s137; do
+        [[ ! -d ".cache/$member.mlpackage" ]] || continue
+        index=0
+        if [[ $member == s137 ]]; then index=1; fi
+        .venv/bin/python -u upstream/export.py \
+            --checkpoint "$PWD/weights/audio_to_midi_checkpoints_v0.7.0_ensemble" \
+            --ensemble-member "$index" --output "$stage/$member.mlpackage" --no-plot
+        mv "$stage/$member.mlpackage" .cache/
+    done
+fi
+../../kit/build-engine --compile-models

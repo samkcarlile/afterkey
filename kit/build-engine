@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+adapter=$(cd ../adapters/kasper && pwd -P)
+revision=$(sed -n 's/.*"commit": "\([a-f0-9]*\)".*/\1/p' "$adapter/assets.json")
+if [[ ! -d "$adapter/upstream/.git" || "$(git -C "$adapter/upstream" rev-parse HEAD)" != "$revision" ||
+      -n "$(git -C "$adapter/upstream" --no-optional-locks status --porcelain -- rust-plugins/src)" ]]; then
+    echo "Expected clean Kasper sources at $revision. See adapters/kasper/setup.sh." >&2
+    exit 1
+fi
+export CARGO_HOME="$adapter/.cache/cargo"
+export CARGO_TARGET_DIR="${AFTERKEY_ENGINE_TARGET:-$PWD/.build/engine}"
+cargo build --manifest-path rust/Cargo.toml --locked --release
+if [[ ${1:-} == --test ]]; then
+    cargo test --manifest-path rust/Cargo.toml --locked --release
+fi
+if [[ ${1:-} == --compile-models ]]; then
+    "$adapter/.venv/bin/python" compile_models.py
+fi
