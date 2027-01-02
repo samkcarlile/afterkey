@@ -2,6 +2,25 @@
 
 The native menu bar uses `~/Library/Application Support/Afterkey/Native-v1`. Quit the app and back up this entire folder separately. The native CLI uses `.lab/native` by default. The migration commands below apply only to Python research libraries and earlier app builds.
 
+## Native storage and recovery
+
+Keep the original bytes (`source`), recording metadata and every version’s
+`result.json` and `notes.mid`. The content hash identifies the recording.
+Each successful inference publishes a separate version before rendering.
+A job marked `done` with a warning still has a result ID. Export using that
+ID. `retry JOB` on a warning and `repair CLIP RESULT` use those exact notes.
+A normal submit prefers the newest compatible engine revision. Only request
+a refresh when a new transcription is wanted.
+
+The inference, listening and piano WAVs can be regenerated. Reimport the
+identical file to restore lost source bytes. New WAVs have checksums.
+Older WAVs have only format and length checks. Recent and version summaries
+are disposable indexes. Job snapshots support recovery and cross-process
+inspection. Keep the whole folder for backup, including any damaged source
+preserved during reimport. Restore lost immutable notes from backup.
+
+## Legacy Python library
+
 **Upgrading from Keyframe?** Keep the original folders in place. Afterkey
 uses an existing `~/Library/Application Support/Keyframe/active` marker
 and the matching `~/Library/Caches/Keyframe` cache. An unfinished copy

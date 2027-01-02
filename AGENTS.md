@@ -1,4 +1,4 @@
-# Local piano lab
+# Afterkey
 
 Use the root shell wrappers. They resolve paths relative to this checkout. Never upload recordings or raw predictions, commit private paths or run network services on public interfaces. See README for setup. The local machine is Apple Silicon. The two adapter Python environments are intentionally distinct from each other and the API. Avoid changing the ignored upstream trees. Keep a record of experiments in EXPERIMENTS.md, with private work in .lab instead.
 
@@ -6,7 +6,34 @@ Use the root shell wrappers. They resolve paths relative to this checkout. Never
 
 Commit locally at meaningful milestones, such as the end of a phase, once relevant checks pass. Group related changes, tests and documentation together. Avoid saving an entire multiphase plan for one final commit. Review the staged diff and keep unrelated user changes out. Push or publish only when explicitly requested.
 
-## Fast loop
+## Native development first
+
+The production app and agent CLI use AfterkeyKit directly. Start with the
+[CLI loop](kit/README.md) and [architecture](docs/afterkeykit-design.md).
+Use a fresh `--library "$(mktemp -d)"` for experiments. Never test against
+Application Support, an installed app or a personal library.
+
+```sh
+./afterkey test                       # Swift SDK, no Core ML inference
+./afterkey test --filter renderFailure
+./afterkey build-engine --test         # Rust bridge
+AFTERKEY_COMPUTE=cpu ./afterkey smoke # isolated full ensemble CLI lifecycle
+swift test --package-path mac         # app state, delivery and interaction
+```
+
+Use `./afterkey prepare` after setup or model changes. Use automatic compute
+for normal performance comparisons. CPU is a fallback for restricted processes.
+For repeated CLI probes after building, use `./afterkey --skip-build --library "$D" ...`.
+Keep engine revisions and musical settings fixed during storage or client work.
+See [Mac checks](mac/README.md) and [local packaging](mac/Beta.md).
+Keep distribution local.
+
+## Python research and workbench
+
+The following commands use a separate library. Keep Python, JAX and Transkun
+as reference implementations. The React app still talks to the local Python API.
+Set `PIANO_LAB_DATA` to an isolated directory for synthetic checks.
+
 
 ```bash
 ./piano models

@@ -1,4 +1,4 @@
-# AfterkeyKit migration plan
+# AfterkeyKit migration history
 
 [Design](afterkeykit-design.md) · [Repo instructions](../AGENTS.md) · [Experiment log](../EXPERIMENTS.md)
 
@@ -16,7 +16,7 @@ Later, serve the React workbench through an on-demand Swift HTTP adapter. The CL
 
 ## Coordinator handoff · January 1, 2027
 
-**Musical comparison accepted. Physical DAW drop still unverified.** No release, upload or installation. Keep the tag workflow paused.
+**Musical comparison accepted. Physical DAW drop still unverified.** No release, upload or installation. The obsolete Python tag workflow has since been removed.
 
 | Phase | Status and evidence |
 |---|---|
@@ -31,4 +31,4 @@ Keep JAX as the comparison baseline. Revisit repeated notes if missed attacks re
 ### Remaining checks and constraints
 
 1. Verify audible playback and drag the selected MIDI into a DAW using the [two-take desktop check](../mac/README.md#reproduce-with-two-same-name-recordings) in a disposable DAW arrangement. App-scoped automation timed out on the menu bar and could not complete a cross-app drag.
-2. Keep packaging local until signing, notarization and redistribution can be addressed. The historical Python distribution workflow is disabled. The Swift HTTP adapter stays deferred.
+2. Keep packaging local until signing, notarization and redistribution can be addressed. There is no active release workflow. The Swift HTTP adapter stays deferred.

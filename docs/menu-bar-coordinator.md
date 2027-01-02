@@ -20,7 +20,7 @@ Paste the following into a new Codex session in this checkout. Reuse it once per
 
 **Latest handoff · 2027-01-01 · Phase 5 complete.** [Operator results](../EXPERIMENTS.md#phase-5-physical-recheck) · [local launch and reproduction](../mac/Launch.md). Distribution remains deferred.
 
-- The shared backend (`5fd1012`) and integrated Mac app (`f38b3a1`) are now tracked. The [Phase 4](afterkey-phase4.patch) and [Phase 5](afterkey-phase5.patch) patches are historical records. Their changes are in the source. Do not reapply them.
+- The shared backend (`5fd1012`) and integrated Mac app (`f38b3a1`) are now tracked. The historical Phase 4 and 5 patches were integrated and retired.
 - Added ServiceController, Pending, Diagnostics, mac/service.py, mac/workbench.mjs, mac/doctor, mac/clean-launch.swift and native tests. No API, worker or web source changes in this phase.
 - Passed `./mac/doctor`, `./mac/build release`, strict codesign verification, `swift mac/clean-launch.swift`, `swift test --package-path mac`, the combined delivery and service fixtures, separate offline releaseConversion and isolated `./smoke`. Test services and browser session stopped.
 - The operator confirmed Logic and Bitwig separately, drag during audition, VoiceOver and device changes. Direct Voice Memos failed and is deferred. Use Finder first. Verified the signature with `codesign --verify --strict mac/.build/Afterkey.app` and revealed the app in Finder. The operator confirmed Finder launch after a fresh login.

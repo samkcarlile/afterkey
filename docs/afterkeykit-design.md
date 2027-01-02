@@ -27,6 +27,24 @@ flowchart TD
 
 AfterkeyKit owns import, scheduling, inference, recovery and delivery of a specific result. Start with a fresh native library and leave existing Python libraries untouched. New recordings and results should survive cache cleanup and model updates.
 
+## Runtime ownership
+
+- `kit/Sources/AfterkeyKit` owns storage, job lifetimes, Swift Core ML inference,
+  rendering, comparison and export. `kit/rust` bridges the pinned Kasper code.
+  `kit/prepare` and the Kasper adapter handle model conversion at build time.
+- `kit/Sources/afterkey` formats CLI input and JSON events. The Mac app owns
+  drop and clipboard handling, visible queue rows, selection, playback and drag.
+  Both observe `Scheduler.updates`. Closing an observer leaves its job running.
+- One scheduler holds a filesystem lease. It serializes engine use and releases
+  models on idle. Each submission persists its ticket before returning. Other
+  processes can inspect snapshots and request cancellation by file. Recovery
+  discovers unfinished tickets, including old menu bar markers. A standalone
+  import creates a recording only. A crash between import and submission leaves
+  the recording available to submit again.
+- [Storage and recovery](library.md) keep result identity independent of the
+  latest model or the availability of playback. [Local packaging](../mac/Beta.md)
+  uses build-time Python tools. The resulting app runs offline.
+
 ## Headless development
 
 An agent should be able to import a fixture, follow a job, inspect individual notes, export MIDI and compare two runs from the shell. Structured output, actionable errors and isolated libraries let agents repeat a failure or work in parallel. Keep the CLI thin so improvements exercise the same code musicians use.
