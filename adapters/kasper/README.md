@@ -41,10 +41,11 @@ UV_CACHE_DIR="$PWD/../../.uv-cache" uv pip install --python .venv/bin/python --t
   cattrs==26.2.1 coremltools==9.0 mpmath==1.3.0 pyaml==26.7.0 \
   stablehlo-coreml==0.1.7 sympy==1.14.0 tqdm==4.70.2
 for i in 0 1; do
+    if [ "$i" = 0 ]; then member=s42; else member=s137; fi
     PYTHONPATH="$PWD/.cache/coreml" MPLBACKEND=Agg MPLCONFIGDIR="$PWD/.cache/mpl" \
     XDG_CACHE_HOME="$PWD/.cache" JAX_PLATFORMS=cpu .venv/bin/python -u upstream/export.py \
       --checkpoint "$PWD/weights/audio_to_midi_checkpoints_v0.7.0_ensemble" \
-      --ensemble-member "$i" --output "$PWD/.cache/member-$i.mlpackage" --no-plot || break
+      --ensemble-member "$i" --output "$PWD/.cache/$member.mlpackage" --no-plot || break
 done
 ```
 
@@ -52,4 +53,37 @@ done
 
 On this M4 Pro (macOS 15.8.3), the s42 export completed with native access and is available locally as `.cache/s42.mlpackage`. The default compute plan in the restricted sandbox failed with error −5, reproducible even with a single ReLU. Repeating upstream's exporter outside the sandbox succeeded and passed its seven-head parity check on loud synthetic stereo and silence. On loud stereo, maximum absolute errors were 0.0022 for onsets, 0.0176 for frames and 0.0230 for key frames. The largest silence error was 0.0006 for pedal. Device assignment was not measured.
 
-As an additional local test, CPU-only Core ML ran inside the sandbox. For each of the four synthetic benchmark files I used `modelutil.load_full_audio(path, 16000)[:, :80000].astype(np.float16)` with `ct.models.MLModel(package, compute_units=ct.ComputeUnit.CPU_ONLY).predict({"samples": x})["onset"][:225]`. I compared these first 4.5 seconds before window overlap with the s42 JAX array `[:225, :88]`. Maximum absolute onset difference across the four tests was 0.001304 and zero threshold decisions at 0.4 changed. This small check covers only s42 and a few windows. Full-track, s137 and ensemble Core ML parity remain open.
+As an additional local test, CPU-only Core ML ran inside the sandbox. For each of the four synthetic benchmark files I used `modelutil.load_full_audio(path, 16000)[:, :80000].astype(np.float16)` with `ct.models.MLModel(package, compute_units=ct.ComputeUnit.CPU_ONLY).predict({"samples": x})["onset"][:225]`. I compared these first 4.5 seconds before window overlap with the s42 JAX array `[:225, :88]`. Maximum absolute onset difference across the four tests was 0.001304 and zero threshold decisions at 0.4 changed. This small check covers only s42 and a few windows. The full-take comparison below extends that check.
+
+### Complete ensemble comparison
+
+From the checkout root after exporting both members, use a fresh Kasper run
+in the local lab. Accelerated prediction needs native Core ML access. Keep
+the commands in the same shell and use the exact run path from the benchmark.
+
+```sh
+./piano bench --suite all --models kasper --label kit-reference
+RUN=$(ls -dt .lab/runs/*-kit-reference | head -1)
+adapters/kasper/.venv/bin/python adapters/kasper/coreml_compare.py "$RUN"
+.venv/bin/python adapters/kasper/coreml_review.py "$RUN"
+```
+
+Use a current default Kasper run with intact probability arrays in
+`.lab/cache/probabilities`. Both scripts accept several runs. Add
+`--cpu-only` to both for the slower CPU comparison. The default uses
+`ComputeUnit.ALL`. The first script verifies the recorded two-member JAX
+mean and decoded events, then uses the same canonical audio, upstream
+stitching, tail trimming and acoustic Rust decoder for Core ML. Its timing
+covers windowing, prediction and stitching. The second script uses the
+lab environment for scoring and MIDI.
+
+Outputs are private in `.lab/ensemble/RUN` (CPU in `.lab/ensemble-cpu/RUN`).
+The comparison creates a new directory to avoid mixing runs. Each case
+contains both MIDI files and Core ML notes. Find framewise onset threshold
+disagreements in `coreml.json` under `onset_crossings`. Review `summary.json` for
+50 ms one-to-one pitch/onset agreement, maximum changes and synthetic
+reference scores where available. A missing or extra attack, at least
+10 ms onset or release movement, or at least four velocity steps triggers
+a five-second `listen-*` excerpt with original WAV, both cropped MIDI files
+and `change.json` with a relative listening cue. These are review flags,
+not automatic rejection criteria. Never commit private excerpts or predictions.
