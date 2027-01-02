@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted && !github.event.forced)
+    # Native packages include weights pending redistribution clearance.
+    if: false
     runs-on: macos-15
     timeout-minutes: 60
     outputs:

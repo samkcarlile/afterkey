@@ -17,14 +17,18 @@ mkdir "$stage/root" "$stage/mount"
 ditto "$app" "$stage/root/Afterkey.app"
 ln -s /Applications "$stage/root/Applications"
 hdiutil create -volname Afterkey -fs HFS+ -format UDZO -srcfolder "$stage/root" "$stage/$file"
+if [[ ${AFTERKEY_SIGN_IDENTITY:--} != - ]]; then
+    codesign --sign "$AFTERKEY_SIGN_IDENTITY" --timestamp "$stage/$file"
+    codesign --verify --strict "$stage/$file"
+fi
 hdiutil attach -readonly -nobrowse -mountpoint "$stage/mount" "$stage/$file"
 mounted=true
 [[ $(readlink "$stage/mount/Applications") == /Applications ]] || exit 1
 .venv/bin/python mac/test-package.py "$stage/mount/Afterkey.app"
 hdiutil detach "$stage/mount"
 mounted=false
-mkdir -p mac/.build/images
-mv "$stage/$file" "mac/.build/images/$file"
-cd mac/.build/images
+mkdir -p mac/.build/native-images
+mv "$stage/$file" "mac/.build/native-images/$file"
+cd mac/.build/native-images
 shasum -a 256 "$file" > SHA256SUMS.txt
 shasum -a 256 -c SHA256SUMS.txt

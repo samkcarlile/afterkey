@@ -1,28 +1,27 @@
-"""Assemble only distribution inputs in a new bundle, then sign inside out."""
+"""Build-time only. Assemble an explicit offline native bundle and sign inside out."""
 
 import hashlib
 import json
+import os
 import plistlib
 import re
 import shutil
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 stage, swift = map(Path, sys.argv[1:3])
 version, build = sys.argv[3:]
-if (
-    not re.fullmatch(r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}", version)
-    or not build.isdecimal()
-):
-    sys.exit("Expected a release version and numeric build")
+if not re.fullmatch(
+    r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}", version
+) or not re.fullmatch("[1-9][0-9]*", build):
+    sys.exit("Expected a release version and positive numeric build")
 app = stage / "Afterkey.app"
 contents = app / "Contents"
 root = contents / "Resources"
-python = Path(sys.base_prefix)
 ffmpeg = Path("mac/.build/ffmpeg-7.1.1")
 adapter = Path("adapters/kasper")
+identity = os.environ.get("AFTERKEY_SIGN_IDENTITY", "-")
 
 
 def copy(src, dest):
@@ -31,156 +30,80 @@ def copy(src, dest):
     shutil.copymode(src, dest)
 
 
-def sha(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def verify(path, expected):
+    if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        sys.exit(f"Missing or unexpected asset: {path}. Check mac/Beta.md.")
 
 
-copy(swift, contents / "MacOS/Afterkey")
-subprocess.run(["strip", "-S", contents / "MacOS/Afterkey"], check=True)
-info = plistlib.loads(Path("mac/Info.plist").read_bytes())
-release = json.loads(Path("mac/ensemble.json").read_text())
-if release["version"] != json.loads((adapter / "assets.json").read_text())["version"]:
-    raise ValueError("Update the ensemble download metadata")
-copy("mac/ensemble.json", root / "mac/ensemble.json")
-info.update(
-    ModelBytes=release["bytes"],
-    CFBundleShortVersionString=version,
-    CFBundleVersion=build,
-    Standalone=True,
+binary = contents / "MacOS/Afterkey"
+decoder = contents / "Frameworks/libafterkey_kasper.dylib"
+tool = contents / "MacOS/ffmpeg"
+copy(swift, binary)
+copy(Path("mac/.build/native-engine/release") / decoder.name, decoder)
+copy(ffmpeg / "ffmpeg", tool)
+subprocess.run(["strip", "-S", binary, decoder], check=True)
+subprocess.run(
+    ["install_name_tool", "-id", "@rpath/" + decoder.name, decoder], check=True
 )
+info = plistlib.loads(Path("mac/Info.plist").read_bytes())
+info.update(CFBundleShortVersionString=version, CFBundleVersion=build, Standalone=True)
 (contents / "Info.plist").write_bytes(plistlib.dumps(info))
 copy("mac/Resources/Afterkey.icns", root / "Afterkey.icns")
-copy("mac/runtime.py", root / "runtime.py")
-for name in ("service", "diagnostics", "model_setup"):
-    file = Path(f"mac/{name}.py")
-    copy(file, root / file)
-for name in [
-    "__init__",
-    "annotations",
-    "api",
-    "audio",
-    "jobs",
-    "listening",
-    "locations",
-    "pipeline",
-    "recent",
-    "recordings",
-    "results",
-    "samples",
-    "store",
-    "workers",
-]:
-    copy(f"lab/{name}.py", root / f"lab/{name}.py")
-copy("lab/samples.json", root / "lab/samples.json")
-sys.path.insert(0, str(Path.cwd()))
-from lab import samples
 
-for k in range(21, 109, 3):
-    samples.fetch(("salamander", k))
-    file = Path(f"samples/salamander/{k}.mp3")
-    copy(Path(".lab") / file, root / file)
-shutil.copytree("web/dist", root / "web")
-for file in ("bin/python3.12", "lib/libpython3.12.dylib"):
-    copy(python / file, root / file)
-shutil.copytree(
-    python / "lib/python3.12",
-    root / "lib/python3.12",
-    ignore=shutil.ignore_patterns(
-        "site-packages",
-        "__pycache__",
-        "test",
-        "ensurepip",
-        "idlelib",
-        "tkinter",
-        "config-*",
-    ),
-)
-for config in (root / "lib/python3.12").glob("_sysconfigdata*.py"):
-    config.write_text(config.read_text().replace(str(python), "/python"))
-for group in ("api", "kasper"):
-    shutil.copytree(
-        stage / group,
-        root / group,
-        ignore=shutil.ignore_patterns("__pycache__", "bin", "*.pyc", ".lock", "tests"),
-    )
-for name in ("ffmpeg", "ffprobe"):
-    copy(ffmpeg / name, root / "bin" / name)
+# Pin the actual exported tensors. Package manifests include random UUIDs
+# and the surrounding model metadata includes a conversion date.
+models = root / "Models"
+models.mkdir()
+weights = {
+    "s42": "44cc7a6f492d6bbd210aac5347466a238023b394360f5fd21dd6b9ec614a345d",
+    "s137": "9b50b98348016b72d0bf84b63ccd6ab57ffafe1dc615f2e7c087c065997f2856",
+}
+for name, expected in weights.items():
+    package = adapter / ".cache" / f"{name}.mlpackage"
+    verify(package / "Data/com.apple.CoreML/weights/weight.bin", expected)
+    subprocess.run(["xcrun", "coremlcompiler", "compile", package, models], check=True)
+    verify(models / f"{name}.mlmodelc/weights/weight.bin", expected)
+
+pins = json.loads(Path("lab/samples.json").read_text())
+for key in range(21, 109, 3):
+    sample = Path(f".lab/samples/salamander/{key}.mp3")
+    verify(sample, pins[f"salamander/{key}.mp3"])
+    copy(sample, root / "Salamander" / sample.name)
+
 for name in ("LICENSE.md", "COPYING.LGPLv2.1"):
     copy(ffmpeg / name, root / "Notices/FFmpeg" / name)
 copy("LICENSE", root / "Notices/Afterkey-MIT.txt")
 copy("docs/assets.md", root / "Notices/assets.md")
 copy("mac/Notices.md", root / "Notices/README.md")
-for name in (
-    "worker.py",
-    "probabilities.py",
-    "assets.json",
-    "options.json",
-    "requirements.txt",
-):
-    copy(adapter / name, root / adapter / name)
-for name in [
-    "infer",
-    "labels",
-    "eval_metrics",
-    "model",
-    "rope",
-    "audio_to_midi_dataset",
-    "checkpointing",
-    "optim_utils",
-    "normuon",
-    "losses",
-    "stems",
-]:
-    copy(stage / f"{name}.py", root / adapter / "upstream" / f"{name}.py")
-decoder = root / "kasper/modelutil.so"
-copy("mac/.build/decoder/release/libmodelutil.dylib", decoder)
-subprocess.run(
-    ["install_name_tool", "-id", "@loader_path/modelutil.so", decoder], check=True
-)
+copy(adapter / "assets.json", root / "Notices/kasper.json")
+copy("kit/rust/Cargo.lock", root / "Notices/Cargo.lock")
 
-
-def sign(file):
-    if file.suffix == ".dylib" or file.name == "_message.abi3.so":
-        subprocess.run(
-            ["install_name_tool", "-id", "@loader_path/" + file.name, file],
-            check=True,
-            stderr=subprocess.PIPE,
-        )
+for file in (tool, decoder, binary):
     deps = subprocess.check_output(["otool", "-arch", "arm64", "-L", file], text=True)
-    if not any(line.startswith("\t") for line in deps.splitlines()):
-        raise ValueError(deps)
-    for line in deps.splitlines():
-        if line.startswith("\t") and not line.strip().startswith(
-            (
-                "/usr/lib/",
-                "/System/Library/",
-                "@loader_path/",
-                "@rpath/",
-                "@executable_path/",
-            )
-        ):
-            raise ValueError((file, line))
+    linked = [line.strip() for line in deps.splitlines() if line.startswith("\t")]
+    if not linked or any(
+        not line.startswith(("/usr/lib/", "/System/Library/", "@rpath/"))
+        for line in linked
+    ):
+        sys.exit(f"Non-portable dependencies: {deps}")
+    if bytes(Path.home()) in file.read_bytes():
+        sys.exit(f"Private build path in {file}")
+
+# The hardened runtime requires a matching Team ID for dlopen. Ad hoc
+# builds have no Team ID. Keep validation enabled for all Developer ID builds.
+options = [] if identity == "-" else ["--options", "runtime", "--timestamp"]
+for file in (tool, decoder, app):
     subprocess.run(
-        ["codesign", "-f", "-s", "-", file], check=True, stderr=subprocess.PIPE
+        [
+            "codesign",
+            "--force",
+            *options,
+            "--sign",
+            identity,
+            file,
+        ],
+        check=True,
     )
-
-
-native = [
-    p
-    for p in root.rglob("*")
-    if p.suffix in (".so", ".dylib") or p.parent == root / "bin"
-]
-native.append(contents / "MacOS/Afterkey")
-with ThreadPoolExecutor(8) as pool:
-    list(pool.map(sign, native))
-files = {
-    str(p.relative_to(root)): sha(p)
-    for p in [decoder, *(root / adapter).rglob("*")]
-    if p.is_file()
-}
-commit = json.loads((adapter / "assets.json").read_text())["commit"]
-(root / "manifest.json").write_text(json.dumps({"commit": commit, "files": files}))
-subprocess.run(["codesign", "-f", "-s", "-", app], check=True)
 subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
 dest = Path("mac/.build/distribution/Afterkey.app")
 dest.parent.mkdir(exist_ok=True)

@@ -1,45 +1,37 @@
-"""Exercise the installed service from a temporary home using only bundled tools."""
+"""Relocate the standalone app and exercise native first use and repeat offline."""
 
 import hashlib
-import io
 import json
 import plistlib
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-import httpx
 import mido
 import soundfile as sf
 
 
 def exercise(app, home):
-    root = app / "Contents/Resources"
-    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-    assert info["Standalone"] and not ({"Checkout", "ToolPath"} & info.keys())
+    contents = app / "Contents"
+    root = contents / "Resources"
+    info = plistlib.loads((contents / "Info.plist").read_bytes())
+    assert info["Standalone"] and not ({"Checkout", "FFmpeg", "ToolPath"} & info.keys())
     assert info["LSMinimumSystemVersion"] == "15.0"
-    pins = json.loads((root / "lab/samples.json").read_text())
+    pins = json.loads(Path("lab/samples.json").read_text())
     samples = {
-        str(p.relative_to(root / "samples")): hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in root.rglob("*.mp3")
+        f"salamander/{p.name}": hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in (root / "Salamander").glob("*.mp3")
     }
     assert samples == {k: v for k, v in pins.items() if k.startswith("salamander/")}
-    for group in ("api", "kasper"):
-        assert not (root / group / "torch").exists()
-    for file in root.rglob("*"):
-        assert file.name not in {
-            ".lab",
-            ".git",
-            ".venv",
-            "transkun",
-            "weights",
-            "raw.json",
-            "result.json",
-        }
+    assert {p.name for p in (root / "Models").iterdir()} == {
+        "s42.mlmodelc",
+        "s137.mlmodelc",
+    }
+    for file in contents.rglob("*"):
+        assert file.name not in {".lab", ".git", ".venv", "raw.json", "result.json"}
         assert file.suffix.lower() not in {
             ".wav",
             ".mid",
@@ -48,134 +40,83 @@ def exercise(app, home):
             ".flac",
             ".pt",
             ".tgz",
+            ".py",
+            ".pyc",
+            ".so",
         }
         assert not file.is_symlink()
+    subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
+
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "TMPDIR": str(home)}
-    command = [root / "bin/python3.12", "-IBS", root / "runtime.py"]
-
-    def execute(*action):
-        return subprocess.check_output(
-            [*command, *action], cwd=home, env=env, text=True
-        ).strip()
-
-    support = home / "Library/Application Support/Afterkey"
-    weights = Path("adapters/kasper/weights")
-    if "--preinstalled" in sys.argv:
-        for folder in weights.glob("audio_to_midi_checkpoints_*_ensemble"):
-            shutil.copytree(folder, support / "Models" / folder.name)
-    else:
-        with subprocess.Popen(
-            [*command, "setup"], env=env, cwd=home, stdout=subprocess.PIPE
-        ) as attempt:
-            assert attempt.stdout.readline().startswith(b"download ")
-            attempt.terminate()
-            attempt.wait(timeout=10)
-        start = time.monotonic()
-        output = execute("setup")
-        assert "verify" in output and "prepare" in output
-        print(
-            f"Interrupted download recovered. Setup {time.monotonic() - start:.2f}s",
-            flush=True,
-        )
-    # No service, worker or model validation after setup may use the network.
-    # Keep only loopback for the workbench and deny access to the source tree.
     profile = home / "offline.sb"
     profile.write_text(
         "(version 1)(allow default)(deny network-outbound)"
-        '(allow network-outbound (remote ip "localhost:*"))'
-        f'(deny file-read* (subpath "{Path.cwd()}"))'
+        f"(deny file-read* (subpath {json.dumps(str(Path.cwd()))}))"
     )
-    command = ["/usr/bin/sandbox-exec", "-f", profile, *command]
-    execute("setup", "check")
-    assert Path(execute("library")) == support / "Library"
-    print(execute("doctor"), flush=True)
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    key = None
-    with httpx.Client(
-        base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=60
-    ) as client:
-        for launch in range(2):
-            execute("setup", "check")
-            with subprocess.Popen(
-                [*command, "serve", str(port)], stdin=subprocess.PIPE, env=env, cwd=home
-            ) as proc:
-                try:
-                    for _ in range(300):
-                        assert proc.poll() is None
-                        try:
-                            health = client.get("/api/health").raise_for_status().json()
-                            break
-                        except httpx.ConnectError:
-                            time.sleep(0.1)
-                    else:
-                        raise TimeoutError()
-                    assert health["standalone"] and health["ready"]
-                    assert "Afterkey Workbench" in client.get("/").text
-                    assert list(client.get("/api/models").json()) == ["kasper"]
-                    if launch:
-                        assert (
-                            client.get("/api/recents").json()[0]["results"]["kasper"][
-                                "id"
-                            ]
-                            == key
-                        )
-                        continue
-                    start = time.monotonic()
-                    audio = (root / "samples/salamander/60.mp3").read_bytes()
-                    clip = (
-                        client.post(
-                            "/api/clips", files={"file": ("Synthetic.mp3", audio)}
-                        )
-                        .raise_for_status()
-                        .json()
-                    )
-                    base = "/api/clips/" + clip["id"]
-                    job = (
-                        client.post(base + "/run", json={"configs": {"kasper": {}}})
-                        .raise_for_status()
-                        .json()["job"]
-                    )
-                    while time.monotonic() - start < 300:
-                        state = client.get("/api/jobs/" + job).json()
-                        if state["status"] != "running":
-                            break
-                        time.sleep(0.25)
-                    if state["status"] != "done":
-                        for log in home.rglob("worker.log"):
-                            print(log.read_text()[-2000:])
-                        raise RuntimeError(state["message"])
-                    print(
-                        f"Import to render {time.monotonic() - start:.2f}s",
-                        flush=True,
-                    )
-                    key = state["results"]["kasper"]
-                    for name in ("original", key):
-                        data = (
-                            client.get(base + "/audio/" + name)
-                            .raise_for_status()
-                            .content
-                        )
-                        assert abs(sf.read(io.BytesIO(data))[0]).max() > 0.001
-                    data = (
-                        client.get(base + "/midi/" + key + "?start=0&end=5")
-                        .raise_for_status()
-                        .content
-                    )
-                    assert any(
-                        m.type == "note_on" and m.velocity
-                        for m in mido.MidiFile(file=io.BytesIO(data))
-                    )
-                finally:
-                    proc.stdin.close()
-                    proc.wait(timeout=15)
+    library = home / "Native Library"
+    sample = root / "Salamander/60.mp3"
+    sandbox = ["/usr/bin/sandbox-exec", "-f", profile]
+    # Long recordings use the Rust bridge's f32le pipe fallback. A short
+    # inference alone would never detect a missing FFmpeg muxer or protocol.
+    raw = subprocess.check_output(
+        [
+            *sandbox,
+            contents / "MacOS/ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "file",
+            "-i",
+            sample,
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            "-f",
+            "f32le",
+            "pipe:1",
+        ],
+        cwd=home,
+        env=env,
+        timeout=30,
+    )
+    assert len(raw) >= 16000 * 4 and len(raw) % 4 == 0
+    command = [
+        *sandbox,
+        contents / "MacOS/Afterkey",
+        "--smoke",
+        sample,
+        library,
+    ]
+    previous = None
+    for run in ("First launch", "Relaunch"):
+        start = time.monotonic()
+        data = subprocess.check_output(command, cwd=home, env=env, timeout=120)
+        current = json.loads(data)
+        assert any(note["pitch"] == 60 for note in current["notes"])
+        if previous is not None:
+            assert current == previous
+        previous = current
+        version = current["version"]
+        clip = library / "recordings" / version["clip"]
+        result = clip / "versions" / version["result"]
+        midi = mido.MidiFile(result / "notes.mid")
+        assert any(
+            m.type == "note_on" and m.note == 60 and m.velocity > 0 for m in midi
+        )
+        original, rate = sf.read(clip / "original.wav")
+        piano, piano_rate = sf.read(result / "piano.wav")
+        assert rate == piano_rate == 44100 and len(original) == len(piano)
+        assert original.ndim == piano.ndim == 1
+        assert max(abs(original)) > 0.001 and max(abs(piano)) > 0.001
+        print(f"{run} offline {time.monotonic() - start:.2f}s", flush=True)
     subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
-    print("Relocation, playback files, MIDI, persistence and signature OK")
 
 
-with tempfile.TemporaryDirectory() as tmp:
-    home = Path(tmp).resolve()
-    app = home / "Moved Afterkey.app"
-    subprocess.run(["ditto", sys.argv[1], app], check=True)
-    exercise(app, home)
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as directory:
+        home = Path(directory).resolve()
+        relocated = home / "Local Apps/Afterkey.app"
+        shutil.copytree(sys.argv[1], relocated, symlinks=True)
+        exercise(relocated, home)

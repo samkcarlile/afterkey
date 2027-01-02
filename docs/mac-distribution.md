@@ -1,5 +1,7 @@
 # Shipping Afterkey for Mac
 
+> Historical plan for the Python beta. Publishing is paused. For the local native build see [AfterkeyKit packaging](../mac/Beta.md).
+
 **Private beta v0.1.0 · Apple Silicon · macOS 15 or later**
 
 The goal is a free, open-source menu bar app. Download a DMG from GitHub
