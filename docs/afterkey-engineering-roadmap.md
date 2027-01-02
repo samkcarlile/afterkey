@@ -1,5 +1,7 @@
 # Afterkey engineering roadmap · Phases 6–12
 
+> This roadmap describes the earlier Python-backed app. See the [AfterkeyKit plan](afterkeykit-plan.md) for current architecture and remaining checks.
+
 **A transcription is a permanent user document.** Opening an old take, seeing its notes and exporting its MIDI should still work after clearing caches, updating a model or reinstalling Afterkey.
 
 Afterkey has grown from a transcription lab into a Mac app for everyday use. Keep the shared local backend, separate model environments, native audition and browser workbench. The goal is to make their responsibilities clear enough that a change in one place has predictable effects elsewhere.

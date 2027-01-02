@@ -12,16 +12,18 @@
 
 ## Development and evaluation
 
+- [Native CLI and tests](../kit/README.md) · [AfterkeyKit design](afterkeykit-design.md) · [Migration status](afterkeykit-plan.md)
+- [Core ML and JAX timings](../EXPERIMENTS.md#transcription-speed-on-m4-pro)
 - [CLI workflows and repository conventions](../AGENTS.md)
 - [Mac integration checks](../mac/README.md) and [frontend checks](../web/AGENTS.md)
-- [Local HTTP API](../web/API.md)
+- [Python workbench HTTP API](../web/API.md)
 - [Adapter contract and cache checks](adapter-contract.md)
 - Model setup and options for [Kasper](../adapters/kasper/README.md) and [Transkun](../adapters/transkun/README.md)
 - [Experiment log](../EXPERIMENTS.md) and [synthetic baseline](../baselines/v1/report.json)
 
 ## Planning and history
 
-- [Mac distribution plan and phases 1–3 kickoff](mac-distribution.md)
+- [Historical Python beta distribution plan](mac-distribution.md)
 - [Mac backlog](backlog.md) and [engineering roadmap](afterkey-engineering-roadmap.md)
 - [Original menu bar design](menu-bar-design.md) and [implementation history](menu-bar-coordinator.md)
 - [Performance review](performance-review.md), [optimization plan](performance-plan.md) and [release measurements](../EXPERIMENTS.md#p5--final-release-comparison)

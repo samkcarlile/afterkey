@@ -351,3 +351,145 @@ The pinned ensemble was 65,049,259 bytes compressed and 62.2 MiB extracted.
   strict signature and SHA-256 checks. The opt-in two-worker Python suite
   passed 83 tests with one Starlette deprecation warning. The default
   Swift suite, 25 Bun tests, Ruff, Biome, typecheck and build passed.
+
+## AfterkeyKit playback and MIDI parity · January 1, 2027
+
+Generated one 12-second sweep across all 88 piano keys in ascending order
+from MIDI 21, 110 ms spacing, 540 ms holds and velocity 80. Native SMF
+output matched `lab.audio.midi` byte-for-byte. Correlation with
+`lab.audio.synth` was 0.999972. Both mono 44.1 kHz renders measured
+−24.00 LUFS with the lab meter. AVFoundation could inspect MP3 headers
+but failed to decode under the restricted shell. Both playback and import
+now use offline FFmpeg for decoding. Run
+`./afterkey test --filter MediaTests` for deterministic overlap, reattack,
+silence, level matching and selection checks using generated audio.
+
+## AfterkeyKit · complete ensemble · January 1, 2027
+
+M4 Pro, macOS 15.8.3, upstream v0.7.0 EMA step 150000. Exported s137 with
+the same FP16 recipe as s42. Native seven-head verification against the
+exporter's JAX signals passed (s137 max error 0.0071 loud stereo, 0.0005
+silence). [Reproduce](adapters/kasper/README.md#complete-ensemble-comparison)
+with Core ML Tools 9.0 and the full synthetic suite. Compared native
+`ALL` to CPU FP32 JAX, each using 5 s windows, 0.5 s overlap, both
+members stitched separately, FP32 probability mean and unchanged Rust
+acoustic settings. No change to the research baseline.
+
+All 2,013 predicted attacks matched one-to-one within 0.48 ms. No
+difference in the following counts or offset F1 against the fixture score.
+Each condition recovered all 37 repeated attacks.
+
+| Condition | Missed | Extra | Quiet misses (velocity ≤40) | Exact chords | Offset F1 |
+|---|---:|---:|---:|---:|---:|
+| Fluid | 5 | 0 | 3/10 | 21/25 | .984 |
+| Fluid room | 8 | 0 | 5/10 | 19/25 | .897 |
+| Kite | 3 | 0 | 2/10 | 22/25 | .981 |
+| Kite room | 17 | 0 | 5/10 | 12/25 | .849 |
+| Salamander | 5 | 0 | 2/10 | 20/25 | .805 |
+| Salamander room | 8 | 1 | 3/10 | 17/25 | .854 |
+
+25 velocities changed by one. Three releases moved ≥10 ms. Kite room
+G5 ended at 55.88 instead of 55.84 s with no intervening attack.
+Salamander room B♭3 gained 20 ms at 40.30 s. Salamander E♭4 lost
+20 ms at 50.74 s, clearing B♭5 by 5 ms instead of overlapping it by
+15 ms. A/B excerpts retained locally. Synthetic timbres overlap training
+families and cannot establish performance on unfamiliar pianos.
+
+### Transcription speed on M4 Pro
+
+**Core ML processed the full ensemble about 3× faster** by the ratio of
+median processing times across the same six 78 s synthetic takes. Both
+paths retained s42 and s137 and matched all 2,013 attacks.
+
+| Python benchmark | Range per take | Median | Audio seconds per wall second |
+|---|---:|---:|---:|
+| CPU JAX worker | 10.63–13.21 s | 10.81 s | 7.2 |
+| Automatic Core ML comparison | 3.43–3.78 s | 3.51 s | 22.2 |
+
+The `kit-reference` runs used the per-take `seconds` fields in
+`kasper.json` and `coreml.json`. The timers differ slightly. JAX includes
+averaging and decoding. Core ML includes loading JAX reference arrays
+and stops before averaging and decoding. Loading both Core ML packages
+took another 3.81 s once. Neither timer covers app startup or rendering.
+Device assignment and cold compilation were unmeasured.
+
+In a separate five-take Swift CLI batch with shared models, successive
+rendered results arrived **5.85–6.09 s apart** for 78 s takes (four
+intervals between result creation timestamps, rounded to 10 ms).
+This measures queue throughput after the first result. For the bundled
+five-second middle C sample, the previous packaged Python path took
+8.34 s with warm compilation caches and the rebuilt native image took
+4.22 s after prior local tests. Startup and cache conditions differed,
+so these runs give only a rough comparison of time to playable output.
+
+On Fluid room the Swift engine exactly matched all 335 Python
+Core ML events including velocities and unrounded times under each
+corresponding compute plan. Comparing accelerated to CPU-only, maximum
+changes were 0.126 ms onset, 0.234 ms release and one velocity step on six
+notes. The CPU-only Swift test took 136.25 s wall under concurrent load.
+Use automatic compute for native development when available.
+
+The final comparison script also checked the six-second Salamander
+repeat smoke clip. It matched all 40 attacks (37 repeats), with no
+framewise disagreement at the 0.4 onset cutoff and one velocity step
+changed. Personal evaluation and listening cues stay under `.lab`.
+
+## Local native app and DMG · January 1, 2027
+
+`./mac/package` and `./mac/dmg` produced a local ad hoc signed 0.2.0
+build 1, 69 MiB app and 48 MiB image on disk. A fresh temporary library
+with checkout access and outbound connections denied imported the bundled
+Salamander middle C MP3, transcribed both members and rendered playable
+PCM. A second process reused the same result. The mounted-image copy
+passed strict signature and checksum checks, the 16 kHz FFmpeg float
+pipe check for long takes, matching frame counts, non-silent playback
+files and MIDI middle C. The two smoke invocations took 4.58 s and 0.05 s
+after prior local tests. The first relocated build previously took 17.20 s.
+No cache reset or device attribution. This was the headless smoke entry
+point. Developer ID signing, notarization, clean-machine Gatekeeper and
+redistribution clearance remain open. No release was published.
+
+## Native development model preparation · January 1, 2027
+
+`./afterkey build-engine --compile-models` took 1.00 s to prepare both
+exports with the Rust build already current, then 0.14 s on an unchanged
+run. Using disposable copies, a manifest whitespace change caused a fresh
+compile. An invalid second manifest left the previous ensemble active.
+
+I ran the same debug Swift CLI executable with automatic compute and fresh
+libraries on six-second Kite WAV clips. Times cover process launch through
+exit including import, inference and rendering. They exclude Swift build.
+The compiled path ran second on the first and third pairs, first on the
+middle pair. No system caches were cleared.
+
+| Start (s) | Packages (s) | Precompiled (s) | Notes |
+|---|---:|---:|---:|
+| 5.33 | 4.843 | 4.305 | 19 |
+| 14.15 | 4.618 | 1.560 | 19 |
+| 28.35 | 4.604 | 1.509 | 35 |
+
+Pitch, onset, release and velocity matched exactly on every pair. The
+first precompiled run still incurred substantial startup time.
+
+## Native integration recheck · January 1, 2027
+
+- The Swift CLI reproduced the automatic Python Core ML harness exactly on
+  all six complete synthetic conditions, including 2,013 unrounded notes
+  and six byte-identical MIDI files. Fluid room ran on its own. The other
+  five ran through the shared-model batch path.
+- `./afterkey smoke` continued past an invalid WAV. A second process
+  cancelled a refresh, interrupted a retry and resumed the job by its
+  original ticket. Export of the earlier version stayed valid. The fast
+  Swift suite and 31 Rust tests passed. The 381-second synthetic FFmpeg
+  fallback matched all 85 half-precision model inputs with both FFmpeg builds.
+- The [two-recording test](mac/README.md#reproduce-with-two-same-name-recordings)
+  passed with 41 and 20 notes. A live click-through panel tracked offline
+  playback for three seconds and 84 updates. The status button opened and
+  focused the popover twice. The drag pasteboard delivered the selected
+  bytes. Physical DAW drag and live speaker output remain unverified.
+- The separate synthetic web check covered 1440×900 and 900×750.
+  Original at 4.775 s switched to Kasper at 0.091 s and Transkun at
+  0.422 s while the playhead wrapped from 524 to 59 then 92 px. X
+  alternated both MIDI tracks with Original. Selection produced MThd.
+- The final rebuilt image passed offline import and reuse in 4.22 and
+  0.05 seconds on the same development Mac. No notarization submission.

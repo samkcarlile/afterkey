@@ -12,7 +12,7 @@
 
 ## One core, three clients
 
-Today the menu bar calls a local Python service over HTTP, and a JAX worker runs inference. Testing a change through the panel ties development to a desktop session. Moving the service into an internal Swift package lets agents run the same operations as the app in isolated processes. It also removes server startup and port conflicts from everyday transcription.
+The native menu bar and CLI call the same internal Swift package directly. Agents can exercise the transcription workflow in isolated processes without opening the panel or starting a server. The React workbench still uses the Python HTTP service and its own library. The dashed connections below show the proposed workbench migration.
 
 ```mermaid
 flowchart TD

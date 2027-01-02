@@ -35,12 +35,13 @@ From the repository root, run these commands with an internet connection.
 
 ```sh
 ./setup
+./afterkey prepare
 ./mac/doctor
 ```
 
 Setup installs separate Python environments for the API and each model,
 builds the Rust decoder, and downloads model weights and piano samples.
-The doctor checks the installation without opening any recordings.
+The native preparation step exports and compiles both Core ML models and builds the Rust bridge. The doctor checks the installation without opening any recordings.
 
 ## Transcribe your first take
 
@@ -51,20 +52,18 @@ open "$HOME/Applications/Afterkey.app"
 
 1. Drag a WAV, M4A, FLAC or MP3 file from Finder onto the waveform in the
    menu bar. For Voice Memos, drag to Finder first.
-2. Open the panel and select the finished take. The app uses Kasper by
-   default. The first transcription can take extra time while JAX compiles.
+2. Open the panel and select the finished take. The app runs both Kasper models locally. The first transcription can take extra time while Core ML prepares the models.
 3. Listen back, then drag the MIDI grip into your DAW or press **⌘S** to
    save a copy. Preserve absolute timing on import to keep the performance
    aligned with the recording.
 
-**Keep the checkout in place.** The installed app uses its backend and models.
+**Keep the checkout in place.** The installed app uses its Rust decoder, models and piano samples.
 Quit Afterkey before updating. See [launch and troubleshooting](mac/Launch.md)
 or [upgrading from Keyframe](mac/Launch.md#upgrading-from-keyframe).
 
 ## Compare models or export a passage
 
-Choose **Open in Workbench** on a take to compare Kasper and Transkun V2.
-For a standalone session, quit Afterkey, run `./dev` and open
+The Python research library is separate. To compare Kasper and Transkun V2, run `./dev` and open
 [127.0.0.1:5173](http://127.0.0.1:5173). Press Ctrl-C to stop the servers.
 
 Choose **Run both**, drag a region on the timeline and enable **Loop**.
@@ -74,7 +73,11 @@ original, Kasper and Transkun. Choose **Export MIDI** to save the selection.
 
 ## Command line
 
-Try both models on six seconds of synthetic piano, or use your own file.
+Use the [native CLI](kit/README.md) to exercise the same Swift workflow as
+the app. Run `./afterkey test` for the fast headless suite or
+`./afterkey run "/path/to/take.m4a"` for progress and result IDs.
+
+For research, try both Python models on six seconds of synthetic piano or use your own file.
 
 ```sh
 ./piano bench --condition salamander.wav --start 43 --end 49 --label demo
@@ -87,7 +90,9 @@ subdirectory for `kasper.mid` and `transkun.mid`. See
 
 ## Storage and privacy
 
-A fresh checkout stores originals, annotations and results in the ignored
+The menu bar stores original audio and versions in
+`~/Library/Application Support/Afterkey/Native-v1`. Back it up separately.
+The CLI defaults to `.lab/native`. The Python lab stores originals, annotations and results in the ignored
 `.lab/` directory. **Back it up before deleting the checkout.** See
 [library migration](docs/library.md) to move personal recordings to
 Application Support or select a separate store with `PIANO_LAB_DATA`.
@@ -107,9 +112,9 @@ in the workbench. See [sample credits and model terms](docs/assets.md) for
 pinned versions and redistribution notes.
 
 Setup downloads the models separately. The standalone Mac app bundles
-Kasper code and its decoder. The [pinned version of Kasper](adapters/kasper/README.md)
+both converted Kasper members and the Rust decoder. The [pinned version of Kasper](adapters/kasper/README.md)
 doesn’t specify redistribution terms. Keep builds private until
-[redistribution permissions](docs/mac-distribution.md#phase-4--public-distribution-checklist)
+[redistribution permissions](mac/Notices.md)
 are confirmed.
 
 ## Development
@@ -121,6 +126,7 @@ reopen `mac/.build/Afterkey.app`. SwiftPM reuses previous builds. Reserve
 
 | Directory | Contents |
 | --- | --- |
+| [kit/](kit/) | AfterkeyKit, native CLI and Rust bridge |
 | [mac/](mac/) | Swift menu bar app and native tests |
 | [web/](web/) | React workbench and browser playback |
 | [lab/](lab/) | Python CLI, FastAPI service, audio processing and storage |
@@ -129,8 +135,11 @@ reopen `mac/.build/Afterkey.app`. SwiftPM reuses previous builds. Reserve
 | [baselines/](baselines/) | Curated synthetic benchmark results |
 
 ```sh
-./smoke                       # Python and web checks, tests and build
-swift test --package-path mac # Native tests
+./afterkey test               # Fast AfterkeyKit tests
+./afterkey build-engine --test # Rust bridge tests
+./afterkey smoke              # Native CLI integration checks
+./smoke                       # AfterkeyKit, Python and web checks
+swift test --package-path mac # Menu bar tests
 ./smoke --models              # Repeat smoke checks and exercise both workers
 ```
 
