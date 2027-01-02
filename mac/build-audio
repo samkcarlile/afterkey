@@ -4,13 +4,26 @@ mkdir -p "$(dirname "$0")/.build"
 cd "$(dirname "$0")/.build"
 export MACOSX_DEPLOYMENT_TARGET=15.0
 version=7.1.1
+case ${1:-} in
+    --offline|'') ;;
+    *) echo "Usage: build-audio [--offline]" >&2; exit 1 ;;
+esac
 if [[ ! -f ffmpeg.tar.xz ]]; then
+    if [[ ${1:-} == --offline ]]; then
+        echo "Missing .build/ffmpeg.tar.xz. Run ./mac/build-audio once with network access." >&2
+        exit 1
+    fi
     curl -fSL --retry 3 "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz" -o ffmpeg.part
     mv ffmpeg.part ffmpeg.tar.xz
 fi
 echo '733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1  ffmpeg.tar.xz' | shasum -a256 -c -
-tar xf ffmpeg.tar.xz
-cd "ffmpeg-$version"
+# Extract into an empty directory so old objects and local edits cannot
+# contaminate the correspondence between the archive and the executable.
+out=$PWD/ffmpeg-$version
+stage=$(mktemp -d "$PWD/audio.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+tar xf ffmpeg.tar.xz -C "$stage"
+cd "$stage/ffmpeg-$version"
 ./configure --disable-autodetect --disable-network --disable-doc --disable-debug \
     --disable-everything --enable-ffmpeg --disable-ffprobe --enable-protocol=file,pipe \
     --enable-demuxer=mov,wav,mp3,aiff,caf,flac,ogg,aac,matroska,asf,w64 \
@@ -18,3 +31,6 @@ cd "ffmpeg-$version"
     --enable-decoder='pcm_*,aac*,alac,mp3*,flac,vorbis,opus,wmav*,adpcm_*' \
     --enable-encoder=pcm_s16le,pcm_f32le --enable-muxer=wav,pcm_f32le --enable-filter=aresample,aformat,atrim,asetpts,anull
 make -j8 ffmpeg
+cd "$stage"
+if [[ -e "$out" ]]; then mv "$out" previous; fi
+mv "ffmpeg-$version" "$out"
