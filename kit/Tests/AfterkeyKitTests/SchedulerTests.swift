@@ -111,3 +111,69 @@ private let checkout = URL(filePath: #filePath).deletingLastPathComponent().dele
     #expect(diff.matched == 1 && diff.removed == [b] && diff.added.isEmpty)
     #expect(diff.changed.first?.velocity == -1)
 }
+
+private final class CountingEngine: TranscriptionEngine {
+    let calls = Mutex(0)
+
+    func transcribe(_ wav: URL, progress: @Sendable (Double) -> Void) throws -> [PianoNote] {
+        calls.withLock { $0 += 1 }
+        progress(0.5)
+        return [PianoNote(pitch: 60, start: 0, end: 0.2, velocity: 70)]
+    }
+}
+
+private func terminal(_ scheduler: Scheduler, _ id: String) async throws -> JobSnapshot {
+    var events = [JobSnapshot]()
+    for await event in try await scheduler.updates(id) { events.append(event) }
+    #expect(events.filter { $0.stage.terminal }.count == 1)
+    return try #require(events.last)
+}
+
+@Test func renderFailureAndPinnedRecovery() async throws {
+    let root = URL.temporaryDirectory.appending(path: identifier())
+    defer { try? FileManager.default.removeItem(at: root) }
+    let runtime = Runtime(checkout: checkout, ffmpeg: URL(filePath: ProcessInfo.processInfo.environment["AFTERKEY_FFMPEG"] ?? "/opt/homebrew/bin/ffmpeg"))
+    let samples = root.appending(path: "missing")
+    let library = try Library(root: root, media: Media(ffmpeg: runtime.ffmpeg, samples: samples))
+    let source = runtime.samples.appending(path: "60.mp3")
+    let clip = try library.ingest(source).id
+    let marker = root.appending(path: "afterkey-pending")
+    try directory(marker)
+    try Data().write(to: marker.appending(path: clip))
+    let engine = CountingEngine()
+    let scheduler = try Scheduler(library: library, engine: engine, revision: "first")
+    let ids = try await scheduler.recover()
+    let id = try #require(ids.first)
+    #expect(!FileManager.default.fileExists(atPath: marker.appending(path: clip).path))
+    async let other = terminal(scheduler, id)
+    let partial = try await terminal(scheduler, id)
+    let mirror = try await other
+    #expect(partial.stage == .done && partial.message != nil && mirror.message == partial.message)
+    let version = try #require(partial.version)
+    let midi = try library.midi(version)
+    #expect(midi.starts(with: Data("MThd".utf8)))
+    #expect(throws: Error.self) { try library.audio(version) }
+
+    // A later revision cannot redirect repair, retry, or a compatible hit.
+    let newer = Version(clip: clip, result: identifier())
+    try library.publish(Transcript(version: newer, engine: "second", created: Date(),
+                                   notes: [], midiSHA256: nil), midi: Media.midi([]))
+    try directory(samples)
+    try FileManager.default.copyItem(at: source, to: samples.appending(path: "60.mp3"))
+    let repaired = try await terminal(scheduler, scheduler.retry(id))
+    #expect(repaired.version == version && repaired.reused && repaired.message == nil)
+    #expect(try library.midi(version) == midi)
+    let audio = try library.audio(version)
+    try FileManager.default.removeItem(at: audio.piano)
+    var orphan = repaired
+    orphan.stage = .rendering
+    try library.persist(orphan)
+    #expect(try await scheduler.recover() == [orphan.id])
+    let resumed = try await terminal(scheduler, orphan.id)
+    #expect(resumed.version == version && resumed.message == nil)
+    _ = try library.audio(version)
+    let hit = try await terminal(scheduler, scheduler.submit(clip))
+    #expect(hit.version == version && hit.reused)
+    #expect(try library.history(clip).count == 2)
+    #expect(engine.calls.withLock { $0 } == 1)
+}
