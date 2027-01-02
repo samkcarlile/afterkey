@@ -12,13 +12,14 @@ root = Path(__file__).resolve().parents[1]
 cli = root / "kit/.build/debug/afterkey"
 
 
-def run(*args, success=True):
+def run(*args, success=True, **env):
     process = subprocess.run(
         [cli, "--library", library, *args],
         check=False,
         stdout=subprocess.PIPE,
         text=True,
         timeout=180,
+        env=os.environ | env,
     )
     events = [json.loads(line) for line in process.stdout.splitlines()]
     assert events and (process.returncode == 0) == success, events
@@ -50,9 +51,27 @@ with tempfile.TemporaryDirectory() as folder:
         )
         takes.append(take)
 
-    batch = run("run", takes[0], bad, takes[1], success=False)
-    assert any("error" in event for event in batch)
-    first, second = [event for event in batch if event.get("stage") == "done"]
+    batch = run("run", takes[0], bad, takes[1], takes[0], success=False)
+    assert all(event["elapsedMS"] >= 0 for event in batch)
+    assert [(e["event"], e["index"]) for e in batch if e["event"] != "job"] == [
+        ("importing", 0),
+        ("submitted", 0),
+        ("importing", 1),
+        ("error", 1),
+        ("importing", 2),
+        ("submitted", 2),
+        ("importing", 3),
+        ("submitted", 3),
+    ]
+    assert any(e.get("error") and e["file"] == bad.name for e in batch)
+    # Match completions by ID, independently of order on stdout.
+    done = {e["id"]: e for e in batch if e.get("stage") == "done"}
+    first, second, duplicate = [
+        done[e["id"]] for e in batch if e["event"] == "submitted"
+    ]
+    assert first == duplicate
+    assert len([e for e in batch if e.get("stage") == "done"]) == 2
+    assert not first.get("message") and not second.get("message")
     assert first["clip"] != second["clip"]
     clip = first["clip"]
     a = first["version"]["result"]
@@ -88,8 +107,26 @@ with tempfile.TemporaryDirectory() as folder:
     midi = mido.MidiFile(output)
     assert 0 < midi.length <= 5 and any(m.type == "note_on" for m in midi)
     run("export", clip, b, output, success=False)
-    assert len(run("history", clip)[0]) == 2
+    history = run("history", clip)[0]
+    assert [row["result"] for row in history] == [b, a]
+    assert all(
+        row["noteCount"] == 40 and row["engine"] == first["engine"] for row in history
+    )
+
+    # Break A's playback while B is newest. An empty runtime has neither
+    # samples nor models. Repair should still report A as exportable.
+    piano = library / "recordings" / clip / "versions" / a / "piano.wav"
+    piano.write_bytes(b"broken")
+    warning = run("repair", clip, a, AFTERKEY_ROOT=str(tmp))[-1]
+    assert warning["stage"] == "done" and warning["message"]
+    assert warning["version"] == first["version"]
+    run("export", clip, a, tmp / "whole.mid")
+    fixed = run("retry", warning["id"])[-1]
+    assert fixed["stage"] == "done" and not fixed.get("message")
+    assert fixed["version"] == first["version"]
+    assert piano.read_bytes().startswith(b"RIFF")
+    assert run("history", clip)[0] == history
     assert run("recover") == [{"resumed": 0}]
     print(
-        "Native batch, failure isolation, reuse, cancel, retry, recovery, comparison and selection passed."
+        "Native batch, failure isolation, reuse, cancel, retry, recovery, pinned repair, comparison and selection passed."
     )

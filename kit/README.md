@@ -19,8 +19,8 @@ ffmpeg -v error -i .lab/suite/salamander.wav -ss 43 -t 6 "$D/repeats.wav"
 ./afterkey --library "$D/store" run "$D/repeats.wav" | tee "$D/run.jsonl"
 ```
 
-The last JSON line should say `done`. The current synthetic fixture produced
-40 notes. With jq installed, continue in the same shell.
+The last JSON line for this single take should say `done`. The current
+fixture produced 40 notes. With jq installed, continue in the same shell.
 
 ```sh
 clip=$(tail -1 "$D/run.jsonl" | jq -r .clip)
@@ -37,32 +37,40 @@ attack. Changes are B minus A in seconds and MIDI velocity units.
 Agreement between model runs cannot establish accuracy. For complete
 JAX comparisons see [the parity workflow](../adapters/kasper/README.md#complete-ensemble-comparison).
 
-- Default CLI library is `.lab/native`. Use a separate empty directory
-  per agent. The Mac app uses a separate [native library](../mac/Launch.md).
-  Never point a native library at an existing Python store. Keep private
-  logs, notes, recordings, renders, exports and test data local.
-- `import FILE` copies original bytes by SHA-256 and creates separate
-  inference and level-matched listening WAVs. `submit CLIP` runs the
-  imported clip, reusing the latest complete matching revision.
-  `run FILE...` combines both operations. Queued takes share loaded models
-  until the queue empties. A bad file does not stop the remaining takes. `refresh CLIP` makes a new version.
-  `list`, `history CLIP`, `jobs` and `status JOB` inspect the library.
-- Job commands stay attached and emit newline-delimited JSON snapshots.
-  Inspect the job from a second shell or issue `cancel JOB` there. Cancellation
-  is cooperative at window and render boundaries. `retry JOB` creates a new
-  job for a failed or cancelled attempt. After a crash, `recover` reconciles
-  published versions and restarts interrupted jobs. Changed engines require
-  an explicit retry. One scheduler holds a writer lease per library.
-- A terminal failure or argument error exits nonzero. Build diagnostics go
-  to stderr. After building once, use `./afterkey --skip-build --library "$D/store" jobs`
-  for quick inspection without waiting for SwiftPM. Omit `--skip-build` after
-  source edits to rebuild. Use `AFTERKEY_COMPUTE=cpu` when
-  restricted environments cannot run automatic Core ML. Each compute plan
-  has its own revision. Bump revisions when changing inference or decoding.
-- The kit keeps source audio, notes, MIDI and piano WAVs in the library.
-  Publication renames a complete staged directory into place. Export and
-  playback always take a specific clip/result pair. The CLI refuses to
-  replace an existing MIDI export. Selection times are recording-relative.
+## Isolation and iteration
+
+The CLI defaults to `.lab/native`. Use a separate empty directory per agent.
+Leave the [Mac app library](../mac/Launch.md) and Python stores alone. Keep
+logs, notes, audio and exports local. After building once, use
+`./afterkey --skip-build --library "$D/store" jobs` for quick inspection
+without waiting for SwiftPM. Omit `--skip-build` after source changes.
+Use `AFTERKEY_COMPUTE=cpu` in restricted environments. Each compute plan
+has its own revision. Bump revisions when changing inference or decoding.
+
+## Job and result lifecycle
+
+- `import FILE` copies original bytes by SHA-256 and creates inference and
+  listening WAVs. Reimport the same bytes to restore a damaged recording.
+  `submit CLIP` reuses the newest compatible result. `refresh CLIP` requests
+  new inference. `run FILE...` combines import and submit, sharing loaded
+  models until idle.
+- Job commands emit newline-delimited JSON with `elapsedMS` since command
+  execution began. In a batch, match `importing` to `submitted` or `error`
+  by zero-based `index`. Match `submitted` to `job` by `id`. Duplicate clips
+  share one job. Updates interleave during later imports. The CLI waits
+  for every job and exits nonzero for any failed input, failed job or
+  cancellation. Build diagnostics go to stderr.
+- `done` provides a deliverable `version`. A `message` warns of incomplete
+  playback. Use `retry JOB` or `repair CLIP RESULT` to repair that version
+  without inference. `retry JOB` also restarts failed or cancelled inference.
+- One scheduler holds a writer lease per library. From another shell, use
+  `jobs`, `status JOB` or `cancel JOB`. Cancellation is cooperative. A saved
+  transcription survives cancellation during rendering. After a crash,
+  `recover` resumes interrupted work. A changed engine requires explicit
+  retry for unfinished inference.
+- Use `list` and `history CLIP` for recording and version summaries. Inspect
+  notes or export a specific clip/result pair. Selection times are
+  recording-relative. Export refuses to overwrite an existing file.
 
 Run `./smoke` for the research and web checks too. See [Mac checks](../mac/README.md)
 for synthetic pasteboard delivery and offline playback while another result finishes.
