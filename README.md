@@ -6,26 +6,100 @@
 
 Turn a piano recording into MIDI on an Apple Silicon Mac. Drop a take on the
 menu bar, listen to the transcription alongside the original, then drag the
-MIDI into your DAW. Open the browser workbench to compare two models or
-export a single passage.
+MIDI into Logic Pro, Bitwig Studio or another music app.
 
-Afterkey runs locally after setup. Recordings and predictions stay on your
-Mac. No account or API key is required.
+**You need an Apple Silicon Mac (M-series chip) running macOS 15 or later.**
+Check **Apple menu → About This Mac**. Afterkey works offline once installed.
+Your recordings stay on your Mac. Afterkey needs no account or API key.
 
-[Mac guide](mac/Launch.md) · [Browser workbench](docs/workbench.md) · [All docs](docs/README.md)
+[Create the DMG](#create-the-dmg) · [Install the app](#install-the-app) · [Transcribe your first take](#transcribe-your-first-take) · [All docs](docs/README.md)
 
 <p align="center">
   <img src="docs/afterkey-menu-bar.png" width="440" alt="Afterkey’s dark menu bar panel with a piano roll, Original and MIDI playback controls, and MIDI drag handles for three recent takes">
 </p>
 
+## Create the DMG
+
+Build the installer on your Mac with an internet connection. There’s no
+public download yet. Keep builds [private](mac/Redistribution.md).
+Already have the DMG? [Install the app](#install-the-app).
+
+### 1. Prepare your Mac once
+
+1. Install **Xcode** from the Mac App Store. Open it, finish setup and select
+   your Xcode version in **Xcode → Settings → Locations → Command Line Tools**.
+2. Install [Homebrew](https://brew.sh/) and follow its **Next steps**.
+   Install [Rust](https://rust-lang.org/tools/install/) with the default options.
+3. Open **Terminal** with Spotlight (⌘Space). Paste this block and press
+   Return. Wait for each block to finish before starting the next.
+
+```sh
+brew install uv ffmpeg oven-sh/bun/bun &&
+rustup component add rust-docs &&
+uv python install 3.12
+```
+
+### 2. Get the project
+
+Already cloned Afterkey? Type `cd` followed by a space, drag the project
+folder into Terminal, press Return and skip to step 3.
+
+Otherwise, run this in the same window with access to the
+[repository](https://github.com/samkcarlile/afterkey). The build needs Git
+history, so GitHub’s **Download ZIP** won’t work.
+
+```sh
+cd "$HOME" &&
+git clone https://github.com/samkcarlile/afterkey.git Afterkey &&
+cd Afterkey
+```
+
+### 3. Build your installer
+
+Stay logged in and paste this block into the same window. It downloads
+the models and samples, tests the app and opens Finder when done.
+No Apple Developer account is needed.
+
+```sh
+./setup &&
+./afterkey prepare &&
+./piano fixtures &&
+./mac/build-audio &&
+./mac/release 0.2.0 &&
+open mac/.build/releases/local
+```
+
+In Finder, open the newest folder beginning with `0.2.0-`.
+[Can’t find the DMG?](mac/Launch.md#find-your-dmg)
+
+## Install the app
+
+1. Quit any running copy from **⋯ → Quit Afterkey**.
+2. Double-click the **.dmg** file. You can ignore the FFmpeg source ZIP.
+3. Drag **Afterkey** onto **Applications**. Once copying finishes, eject
+   **Afterkey Local** in Finder.
+4. Press ⇧⌘A in Finder to open **Applications**. Double-click **Afterkey**
+   and look for the waveform icon in the menu bar at the top of your screen.
+
+You can now quit Terminal. The app runs on its own.
+[Updates and troubleshooting](mac/Launch.md)
+
+## Transcribe your first take
+
+1. Drag a WAV, M4A, FLAC or MP3 file onto the menu bar icon, or click it
+   and choose **⋯ → Import…**. For Voice Memos, drag to Finder first.
+2. Click the finished recording. The first transcription may take longer
+   while your Mac prepares the models.
+3. Press **Space** to play or pause, **1** for the original and **2** for
+   the MIDI piano preview. [More controls](mac/Audition.md)
+4. Drag the MIDI handle into your music app or choose **⋯ → Save As…**
+   on the recording. If prompted, preserve absolute timing to keep the
+   notes aligned with the recording.
+
 ## Setup
 
-On your development Mac, follow the setup below and use `./mac/install` for
-everyday use and updates. For local release testing, use the
-[standalone DMG](mac/Beta.md), which runs without a checkout and includes Kasper only.
-
-To build from source, use **macOS 15 or later** on Apple Silicon with
-the following tools on your PATH.
+**For developers.** Skip this section if you installed the DMG.
+To run from source, put these tools on your PATH.
 
 - Xcode Command Line Tools with Swift 6, Git and curl
 - uv with Python 3.12, Rust with Cargo, and FFmpeg with ffprobe
@@ -43,21 +117,17 @@ Setup installs separate Python environments for the API and each model,
 builds the Rust decoder, and downloads model weights and piano samples.
 The native preparation step exports and compiles both Core ML models and builds the Rust bridge. The doctor checks the installation without opening any recordings.
 
-## Transcribe your first take
+### Install from the source folder
 
 ```sh
 ./mac/install
 open "$HOME/Applications/Afterkey.app"
 ```
 
-1. Drag a WAV, M4A, FLAC or MP3 file from Finder onto the waveform in the
-   menu bar. For Voice Memos, drag to Finder first.
-2. Open the panel and select the finished take. The app runs both Kasper models locally. The first transcription can take extra time while Core ML prepares the models.
-3. Listen back, then drag the MIDI grip into your DAW or press **⌘S** to
-   save a copy. Preserve absolute timing on import to keep the performance
-   aligned with the recording.
+[Transcribe your first take](#transcribe-your-first-take) with this build.
 
-**Keep the checkout in place.** The installed app uses its Rust decoder, models and piano samples.
+**Keep the checkout in place for this build.** The app installed by
+`./mac/install` uses the decoder, models and samples in that folder.
 Quit Afterkey before updating. See [launch and troubleshooting](mac/Launch.md)
 or [upgrading from Keyframe](mac/Launch.md#upgrading-from-keyframe).
 

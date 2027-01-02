@@ -1,6 +1,31 @@
 # Afterkey on this Mac
 
-For a local standalone build, see the [private beta guide](Beta.md).
+## Find your DMG
+
+If you followed the [README](../README.md#create-the-dmg), press ⇧⌘G in
+Finder and enter `~/Afterkey/mac/.build/releases/local`. If you cloned the
+project elsewhere, open its folder, press ⇧⌘. to show hidden files, then
+open **mac → .build → releases → local**.
+
+Sort by **Date Modified** and open the newest completed version folder.
+Ignore folders starting with `pending-`. If the build stopped, check the
+last error in Terminal and see [build troubleshooting](Beta.md#troubleshooting).
+
+## Install or update from a DMG
+
+For a first install, follow the [installation guide](../README.md#install-the-app).
+Keep this build private. See the [release runbook](Beta.md) for verification.
+
+To update, let any transcriptions finish, then choose **⋯ → Quit Afterkey**.
+Open the new DMG, drag **Afterkey** to **Applications** and choose **Replace**
+if prompted. Eject the disk image and open Afterkey from Applications.
+Replacing the app leaves your recordings and saved versions in place.
+
+**Switching from `./mac/install`?** That installer puts a separate copy in
+your personal Applications folder. In Finder, press ⇧⌘G and enter
+`~/Applications` to find it. After confirming the new copy works, you can
+move the old Afterkey app there to Trash. Keep the new copy in
+`/Applications`. Both use the same library by default.
 
 ## Install or update from a checkout
 
