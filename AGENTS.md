@@ -4,7 +4,7 @@ Use the root shell wrappers. They resolve paths relative to this checkout. Never
 
 ## Commit as you work
 
-Make small, focused local commits as each coherent change passes its relevant checks. Include related tests and documentation in the same commit. Review the staged diff before committing, keep unrelated user changes out, and avoid saving an entire migration for one final commit. Push or publish only when explicitly requested.
+Commit locally at meaningful milestones, such as the end of a phase, once relevant checks pass. Group related changes, tests and documentation together. Avoid saving an entire multiphase plan for one final commit. Review the staged diff and keep unrelated user changes out. Push or publish only when explicitly requested.
 
 ## Fast loop
 
