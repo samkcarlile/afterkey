@@ -1,6 +1,7 @@
 # Mac App Backlog
 
 ## Features
+- [ ] Show third-party credits and licenses on an **About** page or at the bottom of Settings. Make the [bundled notices](../mac/Notices.md) readable offline and link to the corresponding source for the bundled FFmpeg version.
 - [ ] Copy MIDI with ⌘C on the selected transcript or choose **Copy MIDI** from a transcript’s ⋯ menu. Copy the same MIDI as dragging that item. Verify that ⌘V pastes it into Logic Pro and Bitwig Studio.
 - [x] Clipboard import — paste copied audio into the open menu bar panel to start transcription.
 - [x] Settings page — accessible via the top-right ⋯ menu.
