@@ -573,3 +573,76 @@ pitch, unrounded onset and release, and velocity matched exactly. All six
 MIDI files and both listening WAVs per recording were byte-identical.
 Time from invocation to the last terminal event was 36.26 s before and
 36.23 s after. This single paired run supports unchanged throughput.
+
+## FFmpeg 7.1.6 maintenance
+
+January 1, 2027 · Apple Silicon · local only
+
+**Provenance and security.** [Upstream](https://ffmpeg.org/download.html#release_7.1)
+lists Péter 7.1.6 (December 1, 2026) as the latest stable 7.1 patch.
+Verified the XZ archive’s detached OpenPGP signature with OpenPGP.js 6.4.0
+and checked the full key fingerprint against the download page. See
+[the pin and rebuild procedure](mac/ffmpeg.md). The six distinct CVEs on
+[the security page](https://ffmpeg.org/security.html) for 7.1.2 concern the
+AAC encoder, JPEG 2000 and EXR decoders and DASH demuxer, all disabled here.
+The signed Changelog through 7.1.6 also describes fixes in enabled paths,
+including AAC USAC use-after-free, MOV sample index bounds, FLAC metadata
+overflow and Ogg Vorbis header handling. Recheck upstream before shipping.
+
+The configure flags and generated config_components.h match 7.1.1.
+Only file and pipe protocols are enabled. Compiler dependency review found
+803 inputs versus 804 previously, with no additions. The 20 component
+notices match byte for byte. The upstream LGPL text lost form feeds only.
+
+**Musical regression.** Verified the existing local app signature and saved
+its bundled 7.1.1 executable (SHA-256
+`eb65974ed6c739f0bc59c84c9296ed09121940f2bf695ff0a8ebbc7fef30fd37`).
+Ran the same debug CLI twice via `./afterkey --skip-build --library "$D" run`
+with fresh temporary libraries and explicit `AFTERKEY_FFMPEG`, old first.
+Matched hashes of CLI, Rust bridge, s42 and s137 weights and all source
+files. Both used `kasper-0.7.0-ensemble-auto-v1` and the default acoustic
+decoder. All jobs completed without reuse. Discarded an earlier sandbox
+attempt that denied automatic Core ML access.
+
+| Complete synthetic input | Notes in each run |
+|---|---:|
+| Fluid clean / room M4A | 338 / 335 |
+| Kite clean / room M4A | 340 / 326 |
+| Salamander clean / room M4A | 338 / 336 |
+| Kite WAV looped to 381 s | 1,656 |
+| Salamander 42–52 s, stereo 48 kHz AAC / AIFF / FLAC / MP3 | 62 / 60 / 60 / 60 |
+
+All 3,911 notes (2,013 in the six-condition suite) matched in order,
+pitch, unrounded onset and release and velocity. All 11 MIDI files and
+22 original and piano listening WAVs matched byte for byte. Each inference
+WAV differed only at byte offset 67 in the ISFT tag (`Lavf61.7.100` to
+`Lavf61.7.103`). Decoded PCM and frame counts were identical. The long
+case failed as expected without a fallback executable in a separate Rust
+bridge probe. The 16 kHz float pipe matched exactly, as did all 85 binary16
+input windows for each member. No musical differences to review.
+
+The sixth completion took 35.429 vs 35.802 s and the last took 58.794 vs
+59.156 s from command start, including import, inference and rendering.
+One paired run cannot establish a speed change. Median conversion alone
+across all eleven files was 163.3 vs 161.9 ms over ten alternating pairs
+including process launch and WAV writes, without flushing caches.
+
+**Local release.** Doctor and `./mac/release 0.2.0` passed on `6af4b34`
+(build 63). Passed 17 release tests, 31 Rust tests, 9 SDK tests, CLI smoke,
+the synthetic conversion check and 44 Mac tests. The SDK and CLI smoke also
+passed with the signed 7.1.6 tool explicitly selected. Relocated app and mounted
+image passed isolated offline first use / reuse in 4.09 / 0.05 s and
+4.04 / 0.05 s respectively. Verified SHA256SUMS.txt again after packaging.
+
+| Artifact | SHA-256 |
+|---|---|
+| Afterkey-0.2.0-local-63-arm64.dmg | `2966d6f7ad74d8fe12b4702d76706ef3918bcba0ee5a62dd7ff1719bdc9c9eaa` |
+| FFmpeg-7.1.6-source.zip | `72e1ef4b144b198a1affdfb340ab05b1e0203823a2a9d8480a26332b97019170` |
+
+Extracted the ZIP outside the checkout. Compared the tarball to the
+signature-verified download and the notices and script to the app. With
+checkout reads and outbound connections denied, the documented offline build
+reproduced version.txt and both pre-packaging binaries byte for byte.
+Applying the same ad hoc signing identifier reproduced the bundled executable
+exactly. Distribution clearance, Developer ID, notarization and clean-Mac
+Gatekeeper testing remain separate release gates.
