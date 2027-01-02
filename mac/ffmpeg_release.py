@@ -6,8 +6,9 @@ import subprocess
 import zipfile
 from pathlib import Path
 
-VERSION = "7.1.1"
+VERSION = "7.1.6"
 BUILD = Path("mac/.build")
+ARCHIVE = BUILD / f"ffmpeg-{VERSION}.tar.xz"
 SOURCE = BUILD / f"ffmpeg-{VERSION}"
 
 
@@ -61,7 +62,7 @@ def prepare_ffmpeg(output_dir: Path) -> Path:
 
     path = output_dir / f"FFmpeg-{VERSION}-source.zip"
     with zipfile.ZipFile(path, "x") as archive:
-        archive.write(BUILD / "ffmpeg.tar.xz", "ffmpeg.tar.xz")
+        archive.write(ARCHIVE, ARCHIVE.name)
         archive.write("mac/build-audio", "build-audio")
         archive.write("mac/ffmpeg.md", "README.md")
         archive.write("LICENSE", "Afterkey-MIT.txt")

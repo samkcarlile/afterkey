@@ -3,26 +3,28 @@ set -euo pipefail
 mkdir -p "$(dirname "$0")/.build"
 cd "$(dirname "$0")/.build"
 export MACOSX_DEPLOYMENT_TARGET=15.0
-version=7.1.1
+version=7.1.6
 case ${1:-} in
     --offline|'') ;;
     *) echo "Usage: build-audio [--offline]" >&2; exit 1 ;;
 esac
-if [[ ! -f ffmpeg.tar.xz ]]; then
-    if [[ ${1:-} == --offline ]]; then
-        echo "Missing .build/ffmpeg.tar.xz. Run ./mac/build-audio once with network access." >&2
-        exit 1
-    fi
-    curl -fSL --retry 3 "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz" -o ffmpeg.part
-    mv ffmpeg.part ffmpeg.tar.xz
-fi
-echo '733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1  ffmpeg.tar.xz' | shasum -a256 -c -
-# Extract into an empty directory so old objects and local edits cannot
-# contaminate the correspondence between the archive and the executable.
-out=$PWD/ffmpeg-$version
+archive=ffmpeg-$version.tar.xz
+sha256=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
 stage=$(mktemp -d "$PWD/audio.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-tar xf ffmpeg.tar.xz -C "$stage"
+if [[ ! -f $archive ]]; then
+    if [[ ${1:-} == --offline ]]; then
+        echo "Missing .build/$archive. Run ./mac/build-audio once with network access." >&2
+        exit 1
+    fi
+    curl -fSL --retry 3 "https://ffmpeg.org/releases/$archive" -o "$stage/$archive"
+    (cd "$stage" && echo "$sha256  $archive" | shasum -a256 -c -)
+    mv "$stage/$archive" "$archive"
+fi
+echo "$sha256  $archive" | shasum -a256 -c -
+# Extract into an empty directory to exclude old objects and local edits.
+out=$PWD/ffmpeg-$version
+tar xf "$archive" -C "$stage"
 cd "$stage/ffmpeg-$version"
 ./configure --disable-autodetect --disable-network --disable-doc --disable-debug \
     --disable-everything --enable-ffmpeg --disable-ffprobe --enable-protocol=file,pipe \

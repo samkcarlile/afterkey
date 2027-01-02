@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from ffmpeg_release import VERSION, prepare_ffmpeg
+from ffmpeg_release import ARCHIVE, VERSION, prepare_ffmpeg
 
 BUILD = Path("mac/.build")
 APP = BUILD / "distribution/Afterkey.app"
@@ -90,10 +90,12 @@ def local_checks():
         )
         if not docs.is_file():
             yield "Install rust-docs for the active Rust toolchain."
-    archive = BUILD / "ffmpeg.tar.xz"
-    if not archive.is_file():
+    if not ARCHIVE.is_file():
         yield "Run ./mac/build-audio once to cache the pinned FFmpeg archive."
-    elif f"{digest(archive)}  ffmpeg.tar.xz" not in Path("mac/build-audio").read_text():
+    elif (
+        f"sha256={digest(ARCHIVE)}"
+        not in Path("mac/build-audio").read_text().splitlines()
+    ):
         yield "FFmpeg archive checksum mismatch. Quarantine it and rerun ./mac/build-audio."
     if not all(
         (Path(".lab/suite") / name).is_file()

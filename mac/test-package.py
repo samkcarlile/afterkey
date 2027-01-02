@@ -12,6 +12,7 @@ from pathlib import Path
 import mido
 import signing
 import soundfile as sf
+from ffmpeg_release import VERSION
 
 
 def exercise(app, home):
@@ -70,12 +71,18 @@ def exercise(app, home):
     library = home / "Native Library"
     sample = root / "Salamander/60.mp3"
     sandbox = ["/usr/bin/sandbox-exec", "-f", profile]
+    tool = contents / "MacOS/ffmpeg"
+    version = subprocess.check_output(
+        [*sandbox, tool, "-version"], cwd=home, env=env, text=True, timeout=30
+    )
+    assert version.startswith(f"ffmpeg version {VERSION} ")
+    assert "--disable-network" in version
     # Long recordings use the Rust bridge's f32le pipe fallback. A short
     # inference alone would never detect a missing FFmpeg muxer or protocol.
     raw = subprocess.check_output(
         [
             *sandbox,
-            contents / "MacOS/ffmpeg",
+            tool,
             "-nostdin",
             "-v",
             "error",

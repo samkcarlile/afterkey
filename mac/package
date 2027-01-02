@@ -20,7 +20,7 @@ done
 export AFTERKEY_ENGINE_TARGET="$PWD/mac/.build/native-engine"
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build"
 ./afterkey build-engine
-audio=mac/.build/ffmpeg-7.1.1/ffmpeg
+audio=mac/.build/ffmpeg-7.1.6/ffmpeg
 if [[ ! -x $audio || mac/build-audio -nt $audio ]]; then
     if [[ ${CARGO_NET_OFFLINE:-} == true ]]; then
         ./mac/build-audio --offline

@@ -31,9 +31,9 @@ key with unchanged audio. Piano previews trim, transpose and mix the samples.
 Retain attribution and the license link when sharing sample-based audio.
 MIDI files contain note data without sample audio.
 
-## FFmpeg 7.1.1
+## FFmpeg 7.1.6
 
-Copyright (c) 2000–2025 the FFmpeg developers. GNU LGPL 2.1 or later.
+Copyright (c) 2000–2026 the FFmpeg developers. GNU LGPL 2.1 or later.
 See FFmpeg/README.md, FFmpeg/Components.txt and FFmpeg/COPYING.LGPLv2.1.
-The companion FFmpeg-7.1.1-source.zip contains the unmodified source
+The companion FFmpeg-7.1.6-source.zip contains the unmodified source
 and build instructions.

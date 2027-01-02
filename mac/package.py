@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import signing
+from ffmpeg_release import SOURCE as ffmpeg
 from ffmpeg_release import component_notices
 from licenses import bundle_rust
 
@@ -22,7 +23,6 @@ if not re.fullmatch(
 app = stage / "Afterkey.app"
 contents = app / "Contents"
 root = contents / "Resources"
-ffmpeg = Path("mac/.build/ffmpeg-7.1.1")
 adapter = Path("adapters/kasper")
 
 

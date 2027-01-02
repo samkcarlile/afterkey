@@ -12,7 +12,10 @@ with rust-docs and an interactive Mac session for Core ML and the pasteboard.
 One-time setup can download dependencies. Run `./afterkey prepare` for
 [verified exports](../adapters/kasper/README.md#core-ml-investigation)
 and compilation, `./piano fixtures` for synthetic audio and
-`./mac/build-audio` to cache FFmpeg. Then run from the checkout root
+`./mac/build-audio` to cache the verified archive
+`mac/.build/ffmpeg-7.1.6.tar.xz`. Older unversioned caches are ignored.
+See [FFmpeg](ffmpeg.md) for signature verification and offline rebuilds.
+Then run from the checkout root
 
 ```sh
 ./mac/release --doctor 0.2.0

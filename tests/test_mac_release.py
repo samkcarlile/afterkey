@@ -1,4 +1,4 @@
-"""Run the release driver with disposable outputs and no real subprocesses."""
+"""Test the simulated release driver and isolated offline FFmpeg cache."""
 
 import json
 import os
@@ -185,3 +185,26 @@ def test_notarize_then_draft(driver, monkeypatch):
     assert command[:4] == ["gh", "release", "create", "v0.2.0"]
     assert "--draft" in command and "--verify-tag" in command
     assert command[-3:] == [image, folder / release.SOURCE, folder / "SHA256SUMS.txt"]
+
+
+def test_ffmpeg_offline_cache(tmp_path, monkeypatch):
+    """Old unversioned caches must neither satisfy nor block a new pin."""
+    monkeypatch.syspath_prepend(str(Path("mac").resolve()))
+    from ffmpeg_release import ARCHIVE, SOURCE, VERSION
+
+    script = tmp_path / "build-audio"
+    script.write_bytes(Path("mac/build-audio").read_bytes())
+    cache = tmp_path / ".build"
+    cache.mkdir()
+    (cache / "ffmpeg.tar.xz").write_bytes(b"old")
+    for message in (f"Missing .build/{ARCHIVE.name}", f"{ARCHIVE.name}: FAILED"):
+        result = subprocess.run(
+            ["bash", script, "--offline"], check=False, text=True, capture_output=True
+        )
+        assert result.returncode != 0
+        assert message in result.stdout + result.stderr
+        assert not (cache / SOURCE.name).exists()
+        (cache / ARCHIVE.name).write_bytes(b"corrupt")
+    assert f"audio={SOURCE}/ffmpeg" in Path("mac/package").read_text()
+    for notice in ("mac/Notices.md", "mac/ffmpeg.md"):
+        assert f"FFmpeg-{VERSION}-source.zip" in Path(notice).read_text()

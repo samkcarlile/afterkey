@@ -33,7 +33,7 @@ done
 targets=(
     mac/.build/{Afterkey.app,arm64-apple-macosx,build.db,debug,release}
     mac/.build/{debug.yaml,release.yaml,plugin-tools.yaml,decoder}
-    mac/.build/{distribution/Afterkey.app,ffmpeg-7.1.1,ffmpeg.tar.xz}
+    mac/.build/{distribution/Afterkey.app,ffmpeg-7.1.6,ffmpeg-7.1.6.tar.xz}
     web/dist
 )
 if $caches; then
