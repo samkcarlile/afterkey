@@ -143,32 +143,31 @@ public struct Library: Sendable {
         if let selection {
             guard selection.lowerBound >= 0, selection.upperBound <= (try recording(version.clip)).duration,
                   !selection.isEmpty else { throw LibraryError("Selection outside recording.") }
-            return try Media.midi(transcript(version).notes, selection: selection)
         }
-        return try midi(transcript(version))
+        return try midi(transcript(version), selection: selection)
     }
 
-    func midi(_ result: Transcript, restoring: Bool = false) throws -> Data {
+    func midi(_ result: Transcript, restoring: Bool = false, selection: Range<Double>? = nil) throws -> Data {
         let path = try destination(result.version).appending(path: "notes.mid")
         let existing: Data?
         do { existing = try Data(contentsOf: path) }
         catch CocoaError.fileReadNoSuchFile { existing = nil }
         catch {
             // Never replace unreadable bytes on the assumption that they are damaged.
-            if restoring { throw error }
+            if restoring || result.midiSHA256 == nil { throw error }
             existing = nil
         }
-        if let existing, checksum(existing) == result.midiSHA256 { return existing }
+        // A selection relies on the notes, so verify the full performance first.
+        if selection == nil, let existing, checksum(existing) == result.midiSHA256 { return existing }
         let regenerated = try Media.midi(result.notes)
         if let expected = result.midiSHA256, checksum(regenerated) != expected {
             throw LibraryError("Saved notes cannot reproduce this MIDI. Restore the version from backup.")
         }
-        if restoring {
-            guard result.midiSHA256 != nil || existing == nil || existing == regenerated else {
-                throw LibraryError("Unverified MIDI differs from saved notes. Check the version backup.")
-            }
-            if existing != regenerated { try regenerated.write(to: path, options: .atomic) }
+        if result.midiSHA256 == nil, let existing, existing != regenerated {
+            throw LibraryError("Unverified MIDI differs from saved notes. Check the version backup.")
         }
+        if restoring && existing != regenerated { try regenerated.write(to: path, options: .atomic) }
+        if let selection { return try Media.midi(result.notes, selection: selection) }
         return regenerated
     }
 

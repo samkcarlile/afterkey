@@ -12,6 +12,11 @@ ID. `retry JOB` on a warning and `repair CLIP RESULT` use those exact notes.
 A normal submit prefers the newest compatible engine revision. Only request
 a refresh when a new transcription is wanted.
 
+For older results without a MIDI checksum, existing MIDI must match the
+saved notes byte for byte. A conflict blocks export (including selections),
+repair and recovery of that result. Keep both files and check the backup.
+Missing MIDI can still be rebuilt from the notes.
+
 The inference, listening and piano WAVs can be regenerated. Reimport the
 identical file to restore lost source bytes. New WAVs have checksums.
 Older WAVs have only format and length checks. Recent and version summaries

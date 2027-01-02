@@ -68,6 +68,7 @@ actor Client {
 
     func midi(_ version: Version) throws -> Data {
         do { return try open().midi(version) }
+        catch let error as LibraryError { throw error }
         catch { throw LibraryError("Version unavailable. Refresh Recent.") }
     }
 }

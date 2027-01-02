@@ -88,7 +88,7 @@ import Testing
     #expect(try library.recent().map(\.id) == Array(ids[1...10]))
 }
 
-@Test func midiRecoveryRespectsOriginalBytes() throws {
+@Test func midiRecoveryRespectsOriginalBytes() async throws {
     let root = URL.temporaryDirectory.appending(path: identifier())
     defer { try? FileManager.default.removeItem(at: root) }
     let library = try Library(root: root, media: Media(ffmpeg: root, samples: root))
@@ -98,7 +98,18 @@ import Testing
     let legacy = Transcript(version: version, engine: "old", created: Date(), notes: [], midiSHA256: nil)
     try library.publish(legacy, midi: original)
     let path = try library.destination(version).appending(path: "notes.mid")
-    #expect(throws: LibraryError.self) { try library.midi(legacy, restoring: true) }
+    try save(Recording(id: version.clip, name: "fixture", duration: 1, created: Date()),
+             to: library.folder(version.clip).appending(path: "recording.json"))
+    #expect(throws: LibraryError.self) { try library.midi(version) }
+    #expect(throws: LibraryError.self) { try library.midi(version, selection: 0..<0.5) }
+    #expect(throws: LibraryError.self) { try library.repair(version) }
+    let interrupted = JobSnapshot(id: identifier(), clip: version.clip, engine: "old",
+                                  created: Date(), stage: .rendering, version: version)
+    try library.persist(interrupted)
+    let scheduler = try Runtime(checkout: root, ffmpeg: root).scheduler(for: library)
+    #expect(try await scheduler.recover() == [interrupted.id])
+    for await _ in try await scheduler.updates(interrupted.id) {}
+    #expect(try library.job(interrupted.id).stage == .failed)
     #expect(try Data(contentsOf: path) == original)
     let mismatch = Transcript(version: version, engine: "old", created: Date(), notes: [],
                               midiSHA256: checksum(original))
@@ -106,4 +117,10 @@ import Testing
     try FileManager.default.removeItem(at: path)
     #expect(throws: LibraryError.self) { try library.midi(mismatch, restoring: true) }
     #expect(!FileManager.default.fileExists(atPath: path.path))
+    // Missing legacy MIDI is recoverable. Matching legacy bytes remain usable.
+    let empty = try Media.midi([])
+    #expect(try library.midi(version) == empty)
+    #expect(try library.midi(legacy, restoring: true) == empty)
+    #expect(try library.midi(version, selection: 0..<0.5) == empty)
+    #expect(try Data(contentsOf: path) == empty)
 }
