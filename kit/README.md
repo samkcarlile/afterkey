@@ -1,7 +1,7 @@
 # AfterkeyKit
 
 Internal Swift 6 package for macOS 15 on Apple Silicon. Run commands from
-the checkout root. See [setup](../README.md#setup). After `./setup`,
+the checkout root. See [setup](../DEVELOPMENT.md#setup). After `./setup`,
 `./afterkey prepare` exports missing ensemble members with verification,
 compiles them and builds the Rust bridge. Run it again after changing assets.
 The exporter uses an isolated Python target in the ignored Kasper cache.

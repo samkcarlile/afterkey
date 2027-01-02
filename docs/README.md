@@ -1,6 +1,6 @@
 # Afterkey documentation
 
-[Create the DMG](../README.md#create-the-dmg) · [Install Afterkey](../README.md#install-the-app) · [Transcribe your first take](../README.md#transcribe-your-first-take)
+[Build your own installer](../mac/Build.md) · [Install Afterkey](../README.md#install-the-app) · [Transcribe your first take](../README.md#transcribe-your-first-take)
 
 ## Using Afterkey
 
@@ -12,7 +12,7 @@
 
 ## Development and evaluation
 
-- [Set up the source folder](../README.md#setup)
+- [Set up the source folder](../DEVELOPMENT.md#setup)
 - [Native CLI and tests](../kit/README.md) · [AfterkeyKit design](afterkeykit-design.md)
 - [Native consolidation and scaling measurements](../EXPERIMENTS.md#native-consolidation--january-1-2027)
 - [Core ML and JAX timings](../EXPERIMENTS.md#transcription-speed-on-m4-pro)

@@ -2,7 +2,7 @@
 
 ## Find your DMG
 
-If you followed the [README](../README.md#create-the-dmg), press ⇧⌘G in
+If you followed the [build guide](Build.md), press ⇧⌘G in
 Finder and enter `~/Afterkey/mac/.build/releases/local`. If you cloned the
 project elsewhere, open its folder, press ⇧⌘. to show hidden files, then
 open **mac → .build → releases → local**.

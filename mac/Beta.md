@@ -7,7 +7,7 @@ Salamander samples. It needs no setup download, service or Python at runtime.
 
 ## Today · offline rehearsal
 
-Use a configured [checkout](../README.md#setup), full Xcode, Swift 6, Rust
+Use a configured [checkout](../DEVELOPMENT.md#setup), full Xcode, Swift 6, Rust
 with rust-docs and an interactive Mac session for Core ML and the pasteboard.
 One-time setup can download dependencies. Run `./afterkey prepare` for
 [verified exports](../adapters/kasper/README.md#core-ml-investigation)

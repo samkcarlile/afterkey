@@ -1,6 +1,6 @@
 # Afterkey for macOS
 
-[Setup](../README.md#setup) · [Launch](Launch.md) · [Audition](Audition.md) · [Release runbook](Beta.md) · [Redistribution](Redistribution.md)
+[Setup](../DEVELOPMENT.md#setup) · [Launch](Launch.md) · [Audition](Audition.md) · [Release runbook](Beta.md) · [Redistribution](Redistribution.md)
 
 The app uses [AfterkeyKit](../kit/README.md) directly. It has no port,
 worker service or setup download. Use the checkout root on macOS 15 or
