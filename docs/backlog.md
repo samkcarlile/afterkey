@@ -1,6 +1,7 @@
 # Mac App Backlog
 
 ## Features
+- [ ] Copy MIDI with ⌘C on the selected transcript or choose **Copy MIDI** from a transcript’s ⋯ menu. Copy the same MIDI as dragging that item. Verify that ⌘V pastes it into Logic Pro and Bitwig Studio.
 - [x] Clipboard import — paste copied audio into the open menu bar panel to start transcription.
 - [x] Settings page — accessible via the top-right ⋯ menu.
   - [x] Customizable app accent color (default blue).
