@@ -39,3 +39,11 @@ dist/
 DerivedData/
 xcuserdata/
 *.xcuserstate
+# Local macOS release products and signing material
+*.dmg
+*.p8
+*.p12
+*.certSigningRequest
+*.cer
+*.mobileprovision
+FFmpeg-*-source.zip

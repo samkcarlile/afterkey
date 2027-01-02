@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ ! -x .venv/bin/python ]]; then
+    echo "Run ./setup first. See mac/Beta.md." >&2
+    exit 1
+fi
+unset PYTHONOPTIMIZE PYTHONPATH
+export CARGO_NET_OFFLINE=true
+exec .venv/bin/python -u mac/release.py "$@"

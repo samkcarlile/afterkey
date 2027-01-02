@@ -1,10 +1,14 @@
 #!/bin/bash
 # Only verify trusted images built locally. This runs their bundled binaries.
 set -euo pipefail
-if [[ $# == 2 && $1 == --verify && -f $2 && $2 == *.dmg ]]; then
+output=
+if [[ $# == 2 && $1 == --stage && -d $2 ]]; then
+    output=$(cd "$2" && pwd -P)
+    shift 2
+elif [[ $# == 2 && $1 == --verify && -f $2 && $2 == *.dmg ]]; then
     image=$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")
 elif [[ $# != 0 ]]; then
-    echo 'Usage: ./mac/dmg [--verify PATH.dmg]' >&2
+    echo 'Usage: ./mac/dmg [--verify PATH.dmg | --stage DIRECTORY]' >&2
     exit 1
 fi
 cd "$(dirname "$0")/.."
@@ -45,6 +49,12 @@ mounted=true
 hdiutil detach "$stage/mount"
 mounted=false
 if [[ $# == 0 ]]; then
+    # The release driver calculates checksums after any ticket has been stapled.
+    if [[ -n "$output" ]]; then
+        [[ ! -e "$output/$file" ]] || exit 1
+        mv "$image" "$output/$file"
+        exit 0
+    fi
     mkdir -p mac/.build/native-images
     mv "$image" "mac/.build/native-images/$file"
     cd mac/.build/native-images
